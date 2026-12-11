@@ -1,0 +1,16 @@
+node_modules/
+dist/
+refs/
+.world-check/
+.shots/
+.film/
+media/*.mp4
+!media/era-world-film-github.mp4
+GO.txt
+RENDER-READY.md
+start.ps1
+resume*.ps1
+*.log
+PROGRESS.md
+DONE.md
+refs-plan.json

@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<title>era world</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><circle cx='16' cy='16' r='14' fill='%23e9b96b'/><path d='M16 16V2M16 16l12.1 7M16 16L3.9 23M16 16l12.1-7M16 16v14M16 16L3.9 9' stroke='%232b2118' stroke-width='1.6'/></svg>">
+<meta name="description" content="The whole story of humanity on one disc in the sky. Fly clockwise from the stone age to the future.">
+<style>
+  html, body { margin: 0; padding: 0; height: 100%; overflow: hidden; background: #c9a77f; }
+  #c { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+  #loading { position: fixed; inset: 0; display: grid; place-content: center; justify-items: center; gap: 14px;
+    background: linear-gradient(#8aa3c4, #e7c294 70%, #cfa77d); color: #2b2118; transition: opacity .7s; z-index: 20;
+    font: 500 14px/1.4 ui-serif, Georgia, "Times New Roman", serif; text-align: center; padding: 20px; }
+  #loading b { font-size: 34px; letter-spacing: .06em; font-weight: 500; }
+  #loading div { width: min(260px, 60vw); height: 2px; background: rgba(43,33,24,.2); }
+  #loading i { display: block; width: 0; height: 100%; background: #2b2118; transition: width .25s; }
+  #loading.done { opacity: 0; pointer-events: none; }
+  #loading.failed div { display: none; }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="loading"><b>era world</b><div><i></i></div><span>waking up</span></div>
+<script type="module" src="./main.js"></script>
+<!-- star-toast: asks once, after 2 minutes of play, for a GitHub star -->
+<script>
+(function () {
+  var REPO = "https://github.com/StarKnightt/era-world";
+  var KEY = "starToast:era-world";
+  try {
+    var q = new URLSearchParams(location.search);
+    if (q.get("hud") === "0" || q.has("record") || q.has("nostar")) return;
+    if (localStorage.getItem(KEY)) return;
+  } catch (e) {}
+  var waitStart = Date.now();
+  function ready() {
+    return !document.pointerLockElement && !document.fullscreenElement && document.visibilityState === "visible";
+  }
+  function show() {
+    try { localStorage.setItem(KEY, "1"); } catch (e) {}
+    var el = document.createElement("div");
+    el.setAttribute("role", "status");
+    el.style.cssText = "position:fixed;right:16px;bottom:16px;z-index:2147483647;display:flex;align-items:center;gap:10px;" +
+      "padding:10px 12px 10px 14px;border-radius:12px;background:rgba(20,20,24,.82);color:#fff;" +
+      "font:500 13px/1.3 system-ui,-apple-system,Segoe UI,sans-serif;box-shadow:0 6px 24px rgba(0,0,0,.25);" +
+      "backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);opacity:0;transform:translateY(10px);transition:opacity .4s,transform .4s;";
+    var txt = document.createElement("span");
+    txt.textContent = "enjoying it? a ⭐ on github helps a lot";
+    var a = document.createElement("a");
+    a.href = REPO; a.target = "_blank"; a.rel = "noopener";
+    a.textContent = "star";
+    a.style.cssText = "color:#111;background:#ffd84d;padding:4px 10px;border-radius:8px;text-decoration:none;font-weight:600;";
+    var x = document.createElement("button");
+    x.setAttribute("aria-label", "close");
+    x.textContent = "×";
+    x.style.cssText = "background:none;border:0;color:#bbb;font-size:18px;line-height:1;cursor:pointer;padding:0 2px;";
+    function hide() { el.style.opacity = "0"; el.style.transform = "translateY(10px)"; setTimeout(function () { el.remove(); }, 450); }
+    x.onclick = hide; a.onclick = function () { setTimeout(hide, 300); };
+    el.appendChild(txt); el.appendChild(a); el.appendChild(x);
+    document.body.appendChild(el);
+    requestAnimationFrame(function () { el.style.opacity = "1"; el.style.transform = "none"; });
+    setTimeout(hide, 15000);
+  }
+  var t = setInterval(function () {
+    if (Date.now() - waitStart < 120000) return;
+    if (!ready()) return;
+    clearInterval(t); show();
+  }, 3000);
+})();
+</script>
+</body></html>
+</body>
+</html>

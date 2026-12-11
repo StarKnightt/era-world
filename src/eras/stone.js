@@ -1,0 +1,263 @@
+// Stone age: a wild braided river, cave mouths in a bluff, a camp with its smoke, mammoths far out on the
+// grass, a handful of hunters, and a ring of standing stones where the next age begins.
+import * as THREE from 'three/webgpu';
+import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
+import { noise2 } from '../core/math.js';
+import { SITES, STONE, occupyCircle } from '../world/layout.js';
+import { Path } from '../life/movers.js';
+import { OAK, PINE, BUSH } from '../world/trees.js';
+import { polar, heightAt, waterDistance, isFree, flightClear, frame, riverAt, riverSAtBearing, route, drape, weight, along, DEG } from './common.js';
+
+/** A handful of lumpy rock shapes, reused everywhere. */
+export function rockShapes(rng) {
+  return Array.from({ length: 6 }, (_, shape) => {
+    const ico = new THREE.IcosahedronGeometry(1, 2);
+    ico.deleteAttribute('uv');
+    ico.deleteAttribute('normal');
+    const g = mergeVertices(ico);
+    const p = g.attributes.position;
+    // a few random flat cuts give broken faces and hard edges, noise gives the weathering
+    const cuts = Array.from({ length: 6 }, () => ({ n: new THREE.Vector3(rng.range(-1, 1), rng.range(-0.6, 1), rng.range(-1, 1)).normalize(), d: rng.range(0.55, 0.85) }));
+    const v = new THREE.Vector3();
+    for (let i = 0; i < p.count; i++) {
+      v.fromBufferAttribute(p, i);
+      v.multiplyScalar(1.08 + noise2(v.x * 2.1 + shape * 9, v.y * 2.1 + v.z * 1.7, 3) * 0.28 + noise2(v.x * 4.7, v.z * 4.7 + v.y * 3.9, shape + 4) * 0.1);
+      for (const c of cuts) { const over = v.dot(c.n) - c.d; if (over > 0) v.addScaledVector(c.n, -over * 0.92); }
+      p.setXYZ(i, v.x, v.y, v.z);
+    }
+    const flat = g.toNonIndexed();
+    flat.computeVertexNormals();
+    g.computeVertexNormals();
+    // halfway between faceted and smooth
+    const smoothN = g.toNonIndexed().attributes.normal;
+    const n = flat.attributes.normal;
+    for (let i = 0; i < n.count; i++) {
+      v.fromBufferAttribute(n, i).lerp(new THREE.Vector3().fromBufferAttribute(smoothN, i), 0.45).normalize();
+      n.setXYZ(i, v.x, v.y, v.z);
+    }
+    return flat;
+  });
+}
+
+export function buildStone(ctx) {
+  const { m, rng, ground, smoke, movers, trees, birds } = ctx;
+  const rocks = rockShapes(rng);
+  const mat = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), p = new THREE.Vector3(), s = new THREE.Vector3();
+  const boulder = (x, y, z, r, color = 0x8c7f70, flat = 0.75) => {
+    q.setFromEuler(e.set(rng.range(-0.4, 0.4), rng.range(0, 6.3), rng.range(-0.4, 0.4)));
+    mat.compose(p.set(x, y - r * 0.28, z), q, s.set(r * rng.range(0.8, 1.35), r * flat * rng.range(0.8, 1.2), r * rng.range(0.8, 1.2)));
+    m.geometry('rock', rng.pick(rocks), mat, color);
+  };
+
+  // ---- the caves
+  const cave = SITES.cave;
+  const ox = Math.sin(cave.deg * DEG), oz = -Math.cos(cave.deg * DEG);
+  const tx = -oz, tz = ox;
+  const spot = (a, o) => [cave.x + tx * a + ox * o, cave.z + tz * a + oz * o];
+  const facing = Math.atan2(ox, oz);
+  for (const [a, wide, tall, lit] of [[-36, 8, 6.5, false], [-2, 15, 11, true], [31, 9, 7.5, true]]) {
+    // walk out until the cliff has dropped to the flat
+    const [fx, fz] = spot(a, 34);
+    const base = heightAt(fx, fz);
+    let o = -20;
+    while (o < 30) { const [x, z] = spot(a, o); if (heightAt(x, z) < base + 3.5) break; o += 0.5; }
+    const [x, z] = spot(a, o + 0.6);
+    const y = heightAt(x, z) - 1;
+    const f = frame(x, y, z, facing);
+    const seg = 16;
+    for (let i = 0; i < seg; i++) {
+      const a0 = Math.PI * (i / seg), a1 = Math.PI * ((i + 1) / seg);
+      const wob = (k) => 1 + Math.sin(k * 5.3 + a) * 0.09;
+      m.tri('void', f(0, 0.2, 0.2), f(Math.cos(a0) * wide / 2 * wob(a0), Math.sin(a0) * tall * wob(a0), 0), f(Math.cos(a1) * wide / 2 * wob(a1), Math.sin(a1) * tall * wob(a1), 0), 0x0b0806);
+    }
+    // a jaw of rock around the mouth
+    for (let i = 0; i <= 13; i++) {
+      const ang = Math.PI * (i / 13);
+      const q0 = f(Math.cos(ang) * (wide / 2 + 1.6), Math.sin(ang) * (tall + 1.5), -0.4 + rng.range(-0.6, 1.0));
+      boulder(q0[0], q0[1], q0[2], rng.range(1.7, 3.1), 0x7e7265, 0.9);
+    }
+    for (let i = 0; i < 9; i++) {
+      const q0 = f(rng.range(-wide, wide), 0.4, rng.range(2, 9));
+      boulder(q0[0], heightAt(q0[0], q0[2]) + 0.2, q0[2], rng.range(0.5, 1.7));
+    }
+    if (lit) {
+      const g0 = f(rng.range(-2, 2), 0.3, 1.2);
+      for (let k = 0; k < 3; k++) {
+        const g1 = frame(g0[0], g0[1], g0[2], facing + (k - 1) * 1.05);
+        m.quad('fire', g1(-0.8, 0, 0), g1(0.8, 0, 0), g1(0.35, 1.9, 0), g1(-0.35, 1.9, 0), 0xffffff, [[0, 0], [1.6, 0], [1.15, 1.9], [0.45, 1.9]], [0, 0, rng.next() * 7, 0]);
+      }
+      smoke.add('campfire', g0[0], g0[1] + 3, g0[2], 0.6, 0.5);
+    }
+    ground.blot(x + ox * 8, z + oz * 8, 17, 0x6a543c, 0.9);
+    occupyCircle(x + ox * 5, z + oz * 5, 12);
+  }
+  // scree along the foot of the bluff
+  for (let i = 0; i < 90; i++) {
+    const [x, z] = spot(rng.range(-95, 95), rng.range(4, 22));
+    if (waterDistance(x, z) > 3 && isFree(x, z)) boulder(x, heightAt(x, z) + 0.2, z, rng.range(0.4, 2.2));
+  }
+
+  // ---- the camp
+  const camp = SITES.camp;
+  const cy = heightAt(camp.x, camp.z);
+  ground.blot(camp.x, camp.z, 30, 0x7a6244, 0.95);
+  occupyCircle(camp.x, camp.z, 24);
+  for (let i = 0; i < 11; i++) {
+    const a = (i / 11) * Math.PI * 2;
+    boulder(camp.x + Math.cos(a) * 2.1, cy + 0.15, camp.z + Math.sin(a) * 2.1, 0.55, 0x6a625a);
+  }
+  for (let k = 0; k < 4; k++) {
+    const f = frame(camp.x, cy + 0.1, camp.z, (k / 4) * Math.PI);
+    m.quad('fire', f(-1.3, 0, 0), f(1.3, 0, 0), f(0.5, 3.1, 0), f(-0.5, 3.1, 0), 0xffffff, [[0, 0], [2.6, 0], [1.8, 2.2], [0.8, 2.2]], [0, 0, k * 1.7, 0]);
+    m.beam('plain', f(-2, 0.2, 0.4), f(1.4, 0.7, -0.2), 0.35, 0x3a2616);
+  }
+  smoke.add('campfire', camp.x, cy + 3.4, camp.z, 1.15, 1.4);
+  const hides = [0xa8875c, 0x8f6c46, 0xbda072, 0x7d5d3e];
+  for (let i = 0; i < 9; i++) {
+    const a = (i / 9) * Math.PI * 2 + rng.range(-0.2, 0.2);
+    const d = rng.range(10, 20);
+    const x = camp.x + Math.cos(a) * d, z = camp.z + Math.sin(a) * d;
+    if (waterDistance(x, z) < 4) continue;
+    const y = heightAt(x, z) - 0.2, r = rng.range(2.4, 3.8), h = rng.range(3.2, 4.8);
+    m.cylinder('thatch', { x, y, z, r, r2: 0.3, h, seg: 11, color: rng.pick(hides), cap: false });
+    for (let k = 0; k < 5; k++) {
+      const b = (k / 5) * Math.PI * 2;
+      m.beam('plain', [x + Math.cos(b) * 0.3, y + h - 0.2, z + Math.sin(b) * 0.3], [x - Math.cos(b) * 0.9, y + h + 1.3, z - Math.sin(b) * 0.9], 0.14, 0x4a3420);
+    }
+  }
+  for (let i = 0; i < 4; i++) {
+    const x = camp.x + rng.range(-24, 24), z = camp.z + rng.range(-24, 24);
+    const y = heightAt(x, z), f = frame(x, y, z, rng.range(0, 3));
+    m.beam('plain', f(-2, 0, 0), f(-2, 2.2, 0), 0.18, 0x4a3420);
+    m.beam('plain', f(2, 0, 0), f(2, 2.2, 0), 0.18, 0x4a3420);
+    m.beam('plain', f(-2.2, 2.2, 0), f(2.2, 2.2, 0), 0.15, 0x4a3420);
+    for (let k = -1; k <= 1; k++) m.quad('plain', f(k * 1.2 - 0.45, 0.7, 0), f(k * 1.2 + 0.45, 0.8, 0), f(k * 1.2 + 0.45, 2.15, 0), f(k * 1.2 - 0.45, 2.15, 0), 0x8a4a34);
+  }
+  for (let i = 0; i < 11; i++) {
+    const a = rng.range(0, 6.3), d = rng.range(3.5, 22);
+    movers.stand(i % 3 ? 'person' : 'hunter', camp.x + Math.cos(a) * d, camp.z + Math.sin(a) * d, { heading: rng.range(0, 6.3), color: rng.pick([0x6a4a30, 0x58402c, 0x7a5a3c]), scale: 1.05 });
+  }
+  // a path worn down to the water
+  ground.line(route([[26, 585], [27, 625], [30, 660], [34, 690]]), 2.4, 0x8a704e, 0.85);
+
+  // ---- other bands out toward the rim: a clearing, a few hide tents and a tall thread of smoke
+  for (const [deg, r] of [[15, 1040], [37, 1090], [47, 965], [8, 760]]) {
+    const [x, z] = polar(deg, r);
+    if (waterDistance(x, z) < 22) continue;
+    const y = heightAt(x, z);
+    ground.blot(x, z, 34, 0x8a7448, 0.95);
+    occupyCircle(x, z, 22);
+    smoke.add('campfire', x, y + 3, z, 1.35, 0.9);
+    for (let i = 0; i < 5; i++) {
+      const a = (i / 5) * Math.PI * 2 + 0.4, d = rng.range(7, 13);
+      const tx = x + Math.cos(a) * d, tz = z + Math.sin(a) * d;
+      const ty = heightAt(tx, tz) - 0.2, tr = rng.range(2.6, 3.6), th = rng.range(3.4, 4.6);
+      m.cylinder('thatch', { x: tx, y: ty, z: tz, r: tr, r2: 0.3, h: th, seg: 10, color: rng.pick([0xa8875c, 0xbda072, 0x9c7850]), cap: false });
+    }
+    for (let i = 0; i < 6; i++) movers.stand('person', x + rng.range(-12, 12), z + rng.range(-12, 12), { wander: 1.5, color: 0x6a4a30 });
+  }
+
+  // ---- hunters creeping up on the herd
+  const h = SITES.hunters;
+  for (let i = 0; i < 7; i++) {
+    movers.stand('hunter', h.x + rng.range(-16, 16), h.z + rng.range(-16, 16), { heading: 1, wander: rng.range(2, 6), scale: 1.1 });
+  }
+
+  // ---- herds
+  const herd = (site, count, deg, spread, size = 1, reach = 34) => {
+    const dx = Math.cos(deg * DEG), dz = Math.sin(deg * DEG);
+    for (let i = 0; i < count; i++) {
+      const bx = site.x + rng.range(-spread, spread), bz = site.z + rng.range(-spread, spread);
+      const path = new Path([[bx - dx * reach, 0, bz - dz * reach], [bx + dx * reach, 0, bz + dz * reach]]);
+      if (waterDistance(bx, bz) < 9) continue;
+      movers.add('mammoth', path, { offset: reach + rng.range(-reach / 3, reach / 3), speed: rng.range(0.8, 1.2), mode: 'pingpong', ground: true, scale: (i === 0 ? 1.75 : rng.range(0.8, 1.5)) * size });
+    }
+    ground.blot(site.x, site.z, spread * 1.7, 0xa08a58, 0.5);
+    smoke.add('dust', site.x, heightAt(site.x, site.z) + 1, site.z, 1.2, 0.8);
+  };
+  herd(SITES.herdA, 10, 30, 36);
+  herd(SITES.herdB, 6, 70, 26);
+  herd(SITES.herdC, 5, 120, 22);
+  // the two herds in the film's view, always well off: open grass is kept clear round them so they read from the air
+  for (const [deg, r, count, spread] of [[57.5, 576, 11, 19], [49.5, 750, 8, 16]]) {
+    const [x, z] = polar(deg, r);
+    herd({ x, z }, count, deg, spread, 1.3, 16);
+    occupyCircle(x, z, spread + 16);
+  }
+  // a hunting party downwind of them
+  const [px, pz] = polar(51.5, 592);
+  for (let i = 0; i < 6; i++) {
+    movers.stand('hunter', px + rng.range(-9, 9), pz + rng.range(-9, 9), { heading: 3.6, wander: rng.range(1.5, 4), scale: 1.2 });
+  }
+  for (let i = 0; i < 12; i++) {
+    const [bx, bz] = polar(46 + rng.range(-3, 3), 742 + rng.range(-22, 22));
+    if (waterDistance(bx, bz) < 6) continue;
+    movers.stand('deer', bx, bz, { heading: rng.range(0, 6.3), wander: rng.range(0, 3), scale: 1.2 });
+  }
+
+  // red deer grazing the near bank
+  const [gx, gz] = polar(29.1, 622);
+  for (let i = 0; i < 11; i++) {
+    const x = gx + rng.range(-14, 14), z = gz + rng.range(-14, 14);
+    if (waterDistance(x, z) > 7) movers.stand('deer', x, z, { heading: rng.range(0, 6.3), wander: rng.range(0.5, 4), scale: rng.range(1.15, 1.5) });
+  }
+  occupyCircle(gx, gz, 22);
+
+  // ---- dugout canoes
+  const a = riverSAtBearing(14), b = riverSAtBearing(52);
+  const water = [];
+  for (let s = a; s <= b; s += 12) { const r = riverAt(s); water.push([r.x, 0.12, r.z]); }
+  const river = new Path(water);
+  movers.add('canoe', river, { offset: 120, speed: 3.2, mode: 'pingpong', bob: 0.07, lane: 7, scale: 1.2 });
+  movers.add('canoe', river, { offset: 205, speed: 2.7, mode: 'pingpong', bob: 0.07, lane: -8, scale: 1.1 });
+  movers.add('canoe', river, { offset: 480, speed: 2.9, mode: 'pingpong', bob: 0.07, lane: 3 });
+
+  // ---- stones, shingle and driftwood along the banks
+  for (let i = 0; i < 520; i++) {
+    const s = rng.range(a - 40, b + 30);
+    const r = riverAt(s);
+    const side = rng.sign();
+    const off = r.w / 2 + rng.range(-5, 9);
+    const x = r.x - r.dz * side * off, z = r.z + r.dx * side * off;
+    if (weight(STONE, x, z) < 0.5) continue;
+    if (i % 17 === 0) m.beam('plain', [x - 3, 0.5, z - rng.range(-2, 2)], [x + 3, 0.9, z + rng.range(-2, 2)], rng.range(0.4, 0.8), 0x6d5a44);
+    else boulder(x, Math.max(heightAt(x, z), -0.2), z, rng.chance(0.07) ? rng.range(1.5, 3.2) : rng.range(0.35, 1.1), rng.pick([0x95897a, 0x7d7266, 0xa89a86]), 0.6);
+    if (i % 3 === 0 && waterDistance(x, z) > 2) trees.add(BUSH, x + rng.range(-5, 5), z + rng.range(-5, 5), { scale: rng.range(0.4, 0.95), tint: 0xe6eeb0 });
+  }
+  // outcrops on the high ground
+  for (let i = 0; i < 90; i++) {
+    const [x, z] = polar(rng.range(2, 56), rng.range(380, 1120));
+    if (waterDistance(x, z) < 15 || !isFree(x, z)) continue;
+    const base = heightAt(x, z);
+    const n = rng.int(1, 5);
+    for (let k = 0; k < n; k++) boulder(x + rng.range(-5, 5), base + 0.3, z + rng.range(-5, 5), rng.range(0.8, 3.2));
+  }
+
+  // ---- standing stones
+  const ring = SITES.stones;
+  ground.blot(ring.x, ring.z, 32, 0xa28a62, 0.9);
+  occupyCircle(ring.x, ring.z, 30);
+  for (let i = 0; i < 13; i++) {
+    const ang = (i / 13) * Math.PI * 2;
+    const x = ring.x + Math.cos(ang) * 17, z = ring.z + Math.sin(ang) * 17;
+    const tall = rng.range(5.5, 8.5);
+    if (!flightClear(x, z, 2, heightAt(x, z) + tall)) continue;
+    m.box('rock', { x, y: heightAt(x, z) - 0.5, z, w: rng.range(2.2, 3.2), h: tall, d: rng.range(1.1, 1.7), rot: along(-Math.sin(ang), Math.cos(ang)) + rng.range(-0.15, 0.15), taper: rng.range(0.65, 0.9), color: 0x958a7c });
+  }
+  for (const [dx, dz] of [[-4, 0], [4, 0]]) m.box('rock', { x: ring.x + dx, y: heightAt(ring.x + dx, ring.z) - 0.4, z: ring.z + dz, w: 2.6, h: 7.4, d: 1.8, color: 0x8d8274, taper: 0.85 });
+  m.box('rock', { x: ring.x, y: heightAt(ring.x, ring.z) + 6.9, z: ring.z, w: 12.4, h: 1.5, d: 2.2, color: 0x9a8f80 });
+
+  // ---- birds
+  const [b1x, b1z] = polar(38, 800);
+  birds.flock(b1x, 46, b1z, { radius: 55, speed: 0.16, count: 26, spread: 16, color: 0xf1ede2, size: 1.15 });
+  const [b2x, b2z] = polar(30, 455);
+  birds.flock(b2x, 92, b2z, { radius: 80, speed: -0.1, count: 20, spread: 22, size: 1.25, phase: 2 });
+  const [b3x, b3z] = polar(14, 905);
+  birds.flock(b3x, 58, b3z, { radius: 45, speed: 0.19, count: 18, spread: 12, size: 1.1, phase: 4 });
+
+  // tall dead pines on the bluff top give it a ragged skyline
+  for (let i = 0; i < 70; i++) {
+    const [x, z] = spot(rng.range(-80, 80), rng.range(-75, -10));
+    if (isFree(x, z)) trees.add(rng.chance(0.7) ? PINE : OAK, x, z, { scale: rng.range(0.6, 1.05), tint: 0xd8e0c0 });
+  }
+}

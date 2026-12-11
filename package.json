@@ -1,0 +1,25 @@
+{
+  "name": "era-world",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "description": "A disc-shaped world above a sea of clouds, one slice for every era of human history.",
+  "license": "MIT",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build && node tools/publish-index.mjs",
+    "shot": "node tools/shot.mjs",
+    "check": "node tools/world-check.mjs",
+    "flyers": "node tools/check-flyers.mjs",
+    "perf": "node tools/perf.mjs",
+    "film": "node tools/render-film.mjs"
+  },
+  "dependencies": {
+    "three": "0.187.0"
+  },
+  "devDependencies": {
+    "playwright": "1.65.1",
+    "vite": "8.4.0",
+    "vite-plugin-singlefile": "2.3.4"
+  }
+}
