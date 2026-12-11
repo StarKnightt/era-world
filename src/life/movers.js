@@ -41,9 +41,9 @@ export function curve(points, samples = 120, closed = false) {
   return out;
 }
 
-const FLYING = new Set(['pod', 'airship', 'balloon']);
+const FLYING = new Set(['pod', 'airship', 'balloon', 'drone']);
 
-export function createMovers({ scene }) {
+export function createMovers({ scene, crowd }) {
   const movers = [];
   const statics = [];                  // animals and people standing about
   const rotors = [];
@@ -53,7 +53,9 @@ export function createMovers({ scene }) {
    * lane: sideways offset. ground: stick to the terrain. bob: float.
    */
   function add(type, path, { offset = 0, speed = 8, color = 0xffffff, mode = 'loop', lane = 0, ground = false, bob = 0, scale = 1, lift = 0 } = {}) {
-    movers.push({ type, path, offset, speed, color, mode, lane, ground, bob, scale, lift });
+    const m = { type, path, offset, speed, color, mode, lane, ground, bob, scale, lift };
+    movers.push(m);
+    return m;
   }
   /** Fill a path with n evenly (but not too evenly) spaced travellers. */
   function stream(type, path, n, { colors = [0xffffff], seed = 1, jitter = 0.7, ...opts } = {}) {
@@ -66,6 +68,10 @@ export function createMovers({ scene }) {
     }
   }
   function stand(type, x, z, { heading = 0, scale = 1, color = 0xffffff, y = null, wander = 0, seed = 0 } = {}) {
+    if (type === 'person' || type === 'hunter') {
+      crowd.add(type === 'hunter' ? 'hunter' : 'plain', x, z, { y, heading, wander, color: type === 'hunter' ? 0x6a4a30 : color, scale: scale * 1.15 });
+      return;
+    }
     statics.push({ type, x, y: y ?? heightAt(x, z), z, heading, scale, color, wander, seed: seed || x * 0.37 + z * 0.73 });
   }
   /** An object that spins about its local z axis. */
@@ -152,30 +158,19 @@ export function createMovers({ scene }) {
     for (const m of movers) {
       if (!FLYING.has(m.type)) continue;
       const r = stateAt(m, t, {});
-      const radius = (m.type === 'pod' ? 3.5 : m.type === 'airship' ? 22 : 9) * m.scale;
+      const radius = (m.type === 'pod' ? 3.5 : m.type === 'airship' ? 22 : m.type === 'drone' ? 1.4 : 9) * m.scale;
       list.push({ kind: m.type, x: r.x, y: r.y, z: r.z, radius });
     }
   }
 
-  const isPerson = (s) => s.type === 'person' || s.type === 'hunter';
-  /** Everyone standing about, for the check that the film never flies close to a person. */
-  const people = () => statics.filter(isPerson).map((s) => ({ x: s.x, y: s.y + 1, z: s.z, radius: 0.9 * s.scale, wander: s.wander || 0 }));
-
   /**
-   * Nothing that flies may come near the lens, and the film never flies close to a person. Flyers that would
-   * are moved to another point on their route (or dropped), and people too near the flight path are removed.
-   * Call before build().
+   * Nothing that flies may come near the lens. Flyers that would are moved to another point on their route
+   * (or dropped). Call before build().
    */
   function keepClear(cameraAt, duration) {
     const eye = [];
     for (let t = 0; t <= duration; t += 0.1) eye.push(cameraAt(t).position);
-    for (let i = statics.length - 1; i >= 0; i--) {
-      const s = statics[i];
-      if (!isPerson(s)) continue;
-      const reach = 64 + (s.wander || 0);
-      if (eye.some((e) => (e[0] - s.x) ** 2 + (e[1] - s.y - 1) ** 2 + (e[2] - s.z) ** 2 < reach * reach)) statics.splice(i, 1);
-    }
-    const NEAR = { pod: 62, airship: 130, balloon: 95 };
+    const NEAR = { pod: 62, airship: 130, balloon: 95, drone: 40 };
     const r = {};
     const clear = (m) => eye.every((e, i) => {
       stateAt(m, i * 0.1, r);
@@ -197,5 +192,5 @@ export function createMovers({ scene }) {
     return { moved, dropped };
   }
 
-  return { add, stream, stand, rotor, build, update, flyers, people, keepClear, movers };
+  return { add, stream, stand, rotor, build, update, flyers, keepClear, movers, state: stateAt };
 }

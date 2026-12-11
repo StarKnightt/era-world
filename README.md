@@ -10,7 +10,8 @@ code. There are no image files, 3D models or audio recordings behind any of it.
 ![Nine moments from the film: the whole disc, the six eras, the climb and the sunset](media/reel.webp)
 
 *Nine moments from the film, which `tools/render-film.mjs` draws frame by frame from the built page.
-Nothing in it is composited and nothing is retouched.*
+Nothing is retouched. The only compositing is a short dissolve at each end of the film, from and back to
+the opening and closing frames of its first cut.*
 
 <p align="center">
   <a href="https://starknightt.github.io/era-world/"><img src="https://img.shields.io/badge/fly_it-live-e9b96b" alt="Fly it live"></a>
@@ -30,7 +31,7 @@ Nothing in it is composited and nothing is retouched.*
 **Read the brief it was built from: [PROMPT.md](PROMPT.md).** Unedited.
 
 It needs WebGPU, so use a current Chrome, Edge or Safari. It was built and measured on an RTX 4060,
-where the world takes about 7 seconds to build before the title appears. Phones get a lighter version.
+where the world takes about 8 seconds to build before the title appears. Phones get a lighter version.
 
 ## Running it locally
 
@@ -87,9 +88,9 @@ crossing each border low and fast, and goes back up.
 | Seconds | Where | What passes |
 |---|---|---|
 | 0 to 6 | Above | The whole disc over the clouds at golden hour, the sun on the harbour, flocks of birds, then the swoop down |
-| 6 to 15 | Stone age | A wild river, dugout canoes, cave mouths with campfire smoke, deer, mammoth herds across the meadows |
-| 15 to 24 | Ancient world | Standing stones, a great temple and a stepped monument, irrigated fields, sails on the river |
-| 24 to 34 | Middle ages | Up the hill, over the town walls and past the castle, windmills turning, patchwork farms |
+| 6 to 15 | Stone age | A wild river, dugout canoes, a camp of hide tents under a cave, a mammoth hunt, a stone circle, deer |
+| 15 to 24 | Ancient world | Gangs hauling blocks up a ramp beside the pyramids, a great temple, irrigated fields, rowed boats |
+| 24 to 34 | Middle ages | Up the hill, over the town walls and past the castle with its banners, windmills, patchwork farms |
 | 34 to 43 | Industrial age | Between the smokestacks, a steam train on a long viaduct, barges, an airship |
 | 43 to 52 | Today | Up out of the smoke to the skyline, the river, harbour and highway below, then between towers of glass, stone and brick |
 | 52 to 63 | The future | White towers wrapped in gardens, one of them a standing ring, sky bridges, a maglev loop, flying pods, solar fields |
@@ -99,7 +100,7 @@ crossing each border low and fast, and goes back up.
 
 ## What is in it
 
-- **About 7,100 lines of JavaScript** across 35 files in `src/`, blank and comment lines aside.
+- **About 9,700 lines of JavaScript** across 48 files in `src/`, blank and comment lines aside.
 - **A disc 2.4 km across**, with a snow-capped mountain at its centre, a river that runs through the
   eras and falls off the edge, a rock underside that tapers into the clouds, and a harbour.
 - **Six eras** with soft borders, each with its own ground colour so the pie reads from the sky:
@@ -107,11 +108,14 @@ crossing each border low and fast, and goes back up.
   the grass, the trees, the water and the sound blend into each other. Every landmark is invented.
 - **Eighteen kinds of tower**, nine for today and nine for the future, each recognisable by its
   outline.
-- **19,225 trees** with three-dimensional crowns.
-- **1,590 vehicles, animals and people**: canoes, sailing boats, barges and ships, camels and carts,
-  steam trains, cars, an airship, maglevs, flying pods, mammoths, deer and sheep. People are only ever
-  small far-off shapes.
-- **349 birds** and **5,148 puffs** of smoke, steam, dust and spray.
+- **25,150 trees** with three-dimensional crowns.
+- **About 8,500 people**, animated where they are: hunters round their fires, gangs hauling blocks,
+  rowers, a fair under the castle walls, workers in the factory yards, crowds and cyclists in the city,
+  strollers on the garden terraces. They are simple figures, made to be seen from 30 m or more.
+- **About 1,500 vehicles, boats and animals**: canoes, sailing boats, barges and ships, camels and carts,
+  steam trains, cars, an airship, maglevs, flying pods, mammoths, deer and sheep.
+- **About 49,000 tufts, flowers, reeds, crops and stones** on the ground.
+- **349 birds** and **7,032 puffs** of smoke, steam, dust and spray.
 
 ![The future city: white towers wrapped in hanging gardens](media/stills/04-the-future.jpg)
 
@@ -144,8 +148,8 @@ levels of detail: clumps of leaf cards up close, a lumpy solid far away.
 Everything that moves is a pure function of time. That lets the film render frame by frame, and lets
 `pnpm flyers` walk the whole flight in 0.05 s steps and measure every bird, vehicle, puff and person
 against the camera. In the final build the closest bird stays 51 m away, the closest flying pod 63 m
-and the closest person 64 m. A second check, `node tools/check-clip.mjs`, measures the flight against
-everything that stands still: the lens never comes within 14 m of a wall, a roof or a tree.
+and the closest person 31 m. A second check, `node tools/check-clip.mjs`, measures the flight against
+everything that stands still: the lens never comes within 7 m of a wall, a roof or a tree.
 
 ### Sound without samples
 
@@ -163,16 +167,16 @@ RTX 4060 and a Ryzen 5 7600X, measured on 11 December 2026 with `pnpm perf --dis
 
 | Moment | Frames per second |
 |---|---:|
-| Whole disc | 159 |
-| Dive | 145 |
-| Stone age | 167 |
-| Ancient world | 183 |
-| Middle ages | 179 |
-| Industrial age | 183 |
-| Today | 188 |
-| The future | 155 |
-| Climb | 145 |
-| Sunset | 157 |
+| Whole disc | 107 |
+| Dive | 92 |
+| Stone age | 99 |
+| Ancient world | 99 |
+| Middle ages | 101 |
+| Industrial age | 101 |
+| Today | 104 |
+| The future | 88 |
+| Climb | 83 |
+| Sunset | 104 |
 
 Each figure is an average over about three seconds, so a single slow frame would not show in it.
 
@@ -181,13 +185,13 @@ cheaper clouds. If a machine cannot hold the frame rate, the page lowers its res
 
 ## What is not good enough yet
 
-- Up close, the trees look alike: round crowns on straight trunks.
-- The mountain and the stone-age bluff are smoother than real rock, with too few ledges and fallen
-  stones.
-- Mammoths, deer and boats are simple shapes. They hold up at the distance the film keeps, not when
-  you fly right up to them.
+- It reads as a very detailed miniature more than as real aerial footage.
+- Trees, palms, houses and chimneys repeat.
+- The mountain and the stone-age cliff are smoother than real rock.
+- People, horses, mammoths and boats are simple shapes. They hold up at the distance the film keeps,
+  not when you fly right up to them.
+- A few things end bluntly: the viaduct runs into a plain block, and the pyramid ramp into a plain box.
 - Water reflects the sky but not the buildings beside it.
-- Some riverbanks, in the ancient and future slices most of all, are plain bare strips.
 - Zoomed in, there is a faint blue fringe along the rim of the disc.
 - In free flight only the ground stops you. You can pass through buildings.
 - The phone layouts were checked in emulated phone screens on a desktop GPU, not on a real phone.
@@ -200,12 +204,18 @@ itself, with no screen recording. Every frame is drawn at 3840×2160 and scaled 
 a lanczos filter, so fine detail stays sharp without shimmering. Each frame is also the average of 12
 renders spread across the shutter, which gives motion blur, with sharper shadows and finer clouds than
 the live page. The soundtrack is rendered offline by the same code that plays it live, and an
-interrupted render carries on where it stopped. NVENC writes three files:
+interrupted render carries on where it stopped.
+
+The film opens on the first frame of its first cut and dissolves into the current world over 1.6
+seconds, and ends the same way in reverse (`tools/film-ends.mjs`). That first cut is not in the
+repository, so in a fresh clone run `pnpm film --new-ends`.
+
+NVENC writes three files:
 
 | File in `media/` | What it is for |
 |---|---|
 | `era-world-film.mp4` | The master, at constant quality 16 |
-| `era-world-film-x.mp4` | Posting on X, about 40 Mbps |
+| `era-world-film-x.mp4` | Posting on X, about 44 Mbps |
 | `era-world-film-github.mp4` | Under 100 MB, the one kept in this repository |
 
 ## Tools

@@ -7,11 +7,14 @@ import {
   polar, heightAt, waterDistance, isFree, flightClear, frame, riverAt, riverSAtBearing, route, drape, road, house,
   buildable, weight, tangent, outward, along, scatterDisc,
 } from './common.js';
+import { buildWorks, clearWorks, addRowers } from './ancient-works.js';
+import { pyramid, stepPyramid, templeStonework, procession } from './ancient-monuments.js';
 
 const SAND = 0xd9b789, PALE = 0xe6cda4, DEEP = 0xbe9566, RED = 0xa4553a, BLUE = 0x47707a;
 
 export function buildAncient(ctx) {
   const { m, rng, ground, smoke, movers, trees, birds } = ctx;
+  clearWorks();
 
   /** Column with a flaring capital. */
   const column = (x, y, z, r, h, color = PALE) => {
@@ -35,15 +38,7 @@ export function buildAncient(ctx) {
     ground.rect(site.x, site.z, 88, 134, rot, 0xd8bd92, 1);
     occupyRect(site.x, site.z, 92, 140, rot);
     box('stone', 0, -4, -3, 82, 5, 128, DEEP);
-    // enclosure wall
-    for (const [lx, lz, w, d] of [[-39, -4, 3, 124], [39, -4, 3, 124], [0, -65, 81, 3]]) {
-      box('stone', lx, 1, lz, w, 8, d, SAND, { taper: 0.97 });
-      box('sandstone', lx, 9, lz, w + 1, 0.8, d + 1, PALE);
-    }
-    // sanctuary
-    box('stone', 0, 1, -52, 30, 13, 18, SAND, { taper: 0.94 });
-    box('sandstone', 0, 14, -52, 31.5, 1.4, 19.5, PALE);
-    box('void', 0, 1, -42.9, 5, 8, 0.4, 0x120c08);
+    templeStonework(ctx, { f, rot });
     // the hall of columns, half roofed
     for (let ix = -3; ix <= 3; ix++) {
       for (let iz = 0; iz < 4; iz++) {
@@ -68,22 +63,15 @@ export function buildAncient(ctx) {
     const altar = f(0, 1, 12);
     m.box('stone', { x: altar[0], y: altar[1], z: altar[2], w: 7, h: 2.2, d: 7, rot, color: PALE, taper: 0.8 });
     smoke.add('chimney', altar[0], altar[1] + 3, altar[2], 1.0, 0.8);
-    // the great gate: two leaning towers
+    // flag masts on the gate
     for (const side of [-1, 1]) {
-      box('sandstone', side * 18.5, 1, 40, 27, 25, 11, SAND, { taper: 0.84, top: false });
-      box('sandstone', side * 18.5, 26, 40, 25, 1.2, 11.2, PALE);
-      box('sandstone', side * 18.5, 27.2, 40, 23.4, 0.8, 9.6, SAND);
-      box('plain', side * 18.5, 22.6, 40, 23.9, 0.9, 10, RED);
-      box('plain', side * 18.5, 21.3, 40, 24.1, 0.5, 10.2, BLUE);
       for (const lx of [side * 10, side * 25]) {
-        const a = f(lx, 1, 46.4), b = f(lx, 33, 45.2);
+        const a = f(lx, 1, 46.9), b = f(lx, 34, 45.6);
         m.beam('plain', a, b, 0.45, 0x6a4a2a);
-        const p1 = f(lx, 32.6, 45.2), p2 = f(lx + 4.4, 31.4, 45.8), p3 = f(lx, 30, 45.2);
+        const p1 = f(lx, 33.6, 45.6), p2 = f(lx + 4.4, 32.4, 46.2), p3 = f(lx, 31, 45.6);
         m.tri('plain', p1, p3, p2, side > 0 ? RED : 0xe8d6a8);
       }
     }
-    box('sandstone', 0, 17, 40, 10.5, 3.4, 8, PALE);
-    box('void', 0, 1, 40, 9, 16, 4, 0x1a110a);
     // obelisks
     for (const side of [-1, 1]) {
       const p = f(side * 12, 1, 54);
@@ -106,6 +94,7 @@ export function buildAncient(ctx) {
     let end = f(0, 0, 70);
     for (let lz = 70; lz < 190; lz += 4) { end = f(0, 0, lz); if (waterDistance(end[0], end[2]) < 5) break; }
     road(ctx, [[start[0], start[2]], [end[0], end[2]]], 11, 0xd9c29a);
+    procession(ctx, { start, end });
     const len = Math.hypot(end[0] - start[0], end[2] - start[2]);
     const dx = (end[0] - start[0]) / len, dz = (end[2] - start[2]) / len;
     const brot = along(dx, dz);
@@ -138,44 +127,7 @@ export function buildAncient(ctx) {
     const y = heightAt(site.x, site.z) - 0.5;
     ground.rect(site.x, site.z, 122, 122, rot, 0xd6b98c, 0.95);
     occupyRect(site.x, site.z, 126, 126, rot);
-    let size = 88, base = y;
-    for (let tier = 0; tier < 6; tier++) {
-      const h = 8.6 - tier * 0.4;
-      m.box('stone', { x: site.x, y: base, z: site.z, w: size, h, d: size, rot, color: tier % 2 ? PALE : SAND, taper: 0.93, top: 'sandstone', topColor: PALE });
-      m.box('sandstone', { x: site.x, y: base + h - 0.5, z: site.z, w: size * 0.93 + 1.1, h: 0.9, d: size * 0.93 + 1.1, rot, color: PALE, top: 'sandstone' });
-      // recessed niches
-      for (let side = 0; side < 4; side++) {
-        const g = frame(site.x, base, site.z, rot + side * Math.PI / 2);
-        for (let k = -4; k <= 4; k++) {
-          if (Math.abs(k) < 2) continue;
-          const lx = (k / 4.6) * (size / 2);
-          const p = g(lx, 0.6, size / 2 - 0.35 - h * 0.012);
-          m.box('stone', { x: p[0], y: p[1], z: p[2], w: size * 0.035, h: h * 0.72, d: 1.2, rot: rot + side * Math.PI / 2, color: DEEP });
-        }
-      }
-      base += h;
-      size = size * 0.93 - 9;
-    }
-    // stairs up all four faces
-    const total = base - y;
-    for (let side = 0; side < 4; side++) {
-      const g = frame(site.x, y, site.z, rot + side * Math.PI / 2);
-      const steps = 48;
-      const z0 = 88 / 2 + 12, z1 = size / 2 + 5.4;
-      for (let k = 0; k < steps; k++) {
-        const t = k / steps;
-        const p = g(0, 0, z0 + (z1 - z0) * t);
-        m.box('sandstone', { x: p[0], y: p[1], z: p[2], w: side % 2 ? 7 : 11, h: total * (t + 1 / steps), d: (z0 - z1) / steps + 0.25, rot: rot + side * Math.PI / 2, color: k % 2 ? PALE : SAND });
-      }
-    }
-    // shrine on the summit
-    const g = frame(site.x, base, site.z, rot);
-    m.box('stone', { x: site.x, y: base, z: site.z, w: 13, h: 6.5, d: 13, rot, color: PALE });
-    m.box('plain', { x: site.x, y: base + 5, z: site.z, w: 13.3, h: 0.8, d: 13.3, rot, color: RED });
-    for (let i = -2; i <= 2; i++) for (const lz of [-9, 9]) { const p = g(i * 4.4, 0, lz); column(p[0], p[1], p[2], 0.7, 6); }
-    m.box('sandstone', { x: site.x, y: base + 6.7, z: site.z, w: 22, h: 1.2, d: 21, rot, color: PALE });
-    m.hip('gold', { x: site.x, y: base + 7.9, z: site.z, w: 9, d: 9, h: 5.5, rot, color: 0xe9b650, over: 0.1 });
-    for (const [lx, lz] of [[-9.5, -9], [9.5, -9], [-9.5, 9], [9.5, 9]]) { const p = g(lx, 7.9, lz); smoke.add('chimney', p[0], p[1] + 0.6, p[2], 0.8, 0.6); }
+    stepPyramid(ctx, { x: site.x, y, z: site.z, rot, column });
   }
 
   // ---------------------------------------------------------------- terraces against the cliff
@@ -217,14 +169,7 @@ export function buildAncient(ctx) {
     const [x, z] = polar(deg, r);
     const rot = tangent(deg) + 0.5;
     if (!flightClear(x, z, size * 0.7, heightAt(x, z) + size * 0.65)) continue;
-    // laid course by course, so the low sun picks out every step
-    const base = heightAt(x, z) - 0.6, tall = size * 0.66;
-    const courses = Math.round(size * 0.55);
-    for (let k = 0; k < courses; k++) {
-      const w = size * (1 - (k / courses) * 0.94);
-      m.box('sandstone', { x, y: base + (k * tall) / courses, z, w, h: tall / courses + 0.02, d: w, rot, color: rng.pick([0xd8b57e, 0xcfa970, 0xdfc08c, 0xc9a26a]), taper: 1 - 0.5 / (courses - k + 1) });
-    }
-    m.hip('gold', { x, y: base + tall * 0.96, z, w: size * 0.09, d: size * 0.09, h: size * 0.07, rot, color: 0xedbc58, over: 0.12 });
+    pyramid(ctx, { x, z, base: heightAt(x, z) - 0.6, size, rot, close: size < 40 });
     occupyCircle(x, z, size * 0.8);
     ground.blot(x, z, size * 1.3, 0xd9bd90, 0.9);
     if (size > 60) {
@@ -241,30 +186,7 @@ export function buildAncient(ctx) {
       }
     }
   }
-  {
-    const [x, z] = polar(66, 905);
-    const rot = tangent(66) + 0.15;
-    const y = heightAt(x, z) - 0.5;
-    ground.blot(x, z, 78, 0xc9a572, 1);
-    occupyCircle(x, z, 62);
-    let size = 60;
-    for (let k = 0; k < 8; k++) {
-      m.box('stone', { x, y: y + k * 3, z, w: size, h: 3, d: size, rot, color: k % 3 ? SAND : DEEP, top: 'sandstone', topColor: PALE });
-      size -= 5.2;
-    }
-    const g = frame(x, y, z, rot);
-    for (let k = 0; k < 40; k++) {
-      const t = k / 40;
-      const p = g(-52 + t * 44, 0, 24);
-      m.box('plaster', { x: p[0], y: p[1], z: p[2], w: 1.3, h: 0.4 + t * 20, d: 7, rot, color: 0xb48a5c });
-    }
-    for (let i = 0; i < 70; i++) {
-      const [bx, bz] = [x + rng.range(-58, 58), z + rng.range(34, 60)];
-      if (waterDistance(bx, bz) > 6) m.box('sandstone', { x: bx, y: heightAt(bx, bz) - 0.1, z: bz, w: rng.range(1.6, 2.8), h: rng.range(1, 1.8), d: rng.range(1.4, 2.2), rot: rot + rng.range(-0.3, 0.3), color: PALE });
-    }
-    for (let i = 0; i < 26; i++) movers.stand('person', x + rng.range(-46, 46), z + rng.range(30, 54), { wander: rng.range(1, 5), color: rng.pick([0xe8dcc0, 0xcbb28a, 0xa8603c]) });
-    for (const [dx, dz] of [[-28, 40], [16, 46], [-4, 33]]) smoke.add('dust', x + dx, y + 1.5, z + dz, 1.4);
-  }
+  buildWorks(ctx);
 
   // ---------------------------------------------------------------- the village
   {
@@ -354,9 +276,11 @@ export function buildAncient(ctx) {
     for (let s = a + 10; s <= b - 10; s += 12) { const r = riverAt(s); water.push([r.x, 0.15, r.z]); }
     const river = new Path(water);
     const L = river.length;
+    const boats = [];
     [[0.08, 9], [0.2, -8], [0.34, 11], [0.45, -12], [0.56, 6], [0.69, -9], [0.8, 10], [0.93, -6]].forEach(([k, lane], i) => {
-      movers.add('felucca', river, { offset: k * L * (lane > 0 ? 1 : 1), speed: rng.range(2.6, 4.6), mode: 'pingpong', bob: 0.1, lane, scale: i % 3 ? 1 : 1.25, color: i % 4 === 2 ? 0xffd8b0 : 0xffffff });
+      boats.push(movers.add('felucca', river, { offset: k * L * (lane > 0 ? 1 : 1), speed: rng.range(2.6, 4.6), mode: 'pingpong', bob: 0.1, lift: -0.4, lane, scale: i % 3 ? 1 : 1.25, color: i % 4 === 2 ? 0xffd8b0 : 0xffffff }));
     });
+    addRowers(ctx, boats);
   }
 
   // ---------------------------------------------------------------- round huts where the stone age ends

@@ -85,6 +85,7 @@ export function house(ctx, x, z, rot, {
     if (smoke > 0 && ctx.rng.chance(smoke)) ctx.smoke.add('chimney', p[0], p[1] + rh + 1.6, p[2], ctx.rng.range(0.7, 1.15));
   }
   occupyRect(x, z, w, d, rot, 0.8);
+  ctx.houses?.push({ x, z, rot, w, d });
   return y + h + rh;
 }
 

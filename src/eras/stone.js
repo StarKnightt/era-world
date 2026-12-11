@@ -6,12 +6,13 @@ import { noise2 } from '../core/math.js';
 import { SITES, STONE, occupyCircle } from '../world/layout.js';
 import { Path } from '../life/movers.js';
 import { OAK, PINE, BUSH } from '../world/trees.js';
+import { buildStoneCamp, clearStoneSites } from './stone-camp.js';
 import { polar, heightAt, waterDistance, isFree, flightClear, frame, riverAt, riverSAtBearing, route, drape, weight, along, DEG } from './common.js';
 
 /** A handful of lumpy rock shapes, reused everywhere. */
-export function rockShapes(rng) {
+export function rockShapes(rng, detail = 2) {
   return Array.from({ length: 6 }, (_, shape) => {
-    const ico = new THREE.IcosahedronGeometry(1, 2);
+    const ico = new THREE.IcosahedronGeometry(1, detail);
     ico.deleteAttribute('uv');
     ico.deleteAttribute('normal');
     const g = mergeVertices(ico);
@@ -41,6 +42,7 @@ export function rockShapes(rng) {
 
 export function buildStone(ctx) {
   const { m, rng, ground, smoke, movers, trees, birds } = ctx;
+  clearStoneSites();
   const rocks = rockShapes(rng);
   const mat = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), p = new THREE.Vector3(), s = new THREE.Vector3();
   const boulder = (x, y, z, r, color = 0x8c7f70, flat = 0.75) => {
@@ -55,7 +57,7 @@ export function buildStone(ctx) {
   const tx = -oz, tz = ox;
   const spot = (a, o) => [cave.x + tx * a + ox * o, cave.z + tz * a + oz * o];
   const facing = Math.atan2(ox, oz);
-  for (const [a, wide, tall, lit] of [[-36, 8, 6.5, false], [-2, 15, 11, true], [31, 9, 7.5, true]]) {
+  for (const [a, wide, tall, lit] of [[-36, 8, 6.5, false], [-2, 15, 11, true], [31, 15, 11.5, true]]) {
     // walk out until the cliff has dropped to the flat
     const [fx, fz] = spot(a, 34);
     const base = heightAt(fx, fz);
@@ -65,16 +67,42 @@ export function buildStone(ctx) {
     const y = heightAt(x, z) - 1;
     const f = frame(x, y, z, facing);
     const seg = 16;
+    const rim = (ang, k) => {
+      const wob = 1 + Math.sin(ang * 5.3 + a) * 0.1 + Math.sin(ang * 11.7 + a) * 0.06;
+      return f(Math.cos(ang) * (wide / 2) * wob * k, Math.sin(ang) * tall * wob * k, 0.25 + (1 - k) * 0.12);
+    };
     for (let i = 0; i < seg; i++) {
       const a0 = Math.PI * (i / seg), a1 = Math.PI * ((i + 1) / seg);
-      const wob = (k) => 1 + Math.sin(k * 5.3 + a) * 0.09;
-      m.tri('void', f(0, 0.2, 0.2), f(Math.cos(a0) * wide / 2 * wob(a0), Math.sin(a0) * tall * wob(a0), 0), f(Math.cos(a1) * wide / 2 * wob(a1), Math.sin(a1) * tall * wob(a1), 0), 0x0b0806);
+      // rock lit at the lip, falling away into the dark
+      const bands = [[1, 0.9, 0x4a382a], [0.9, 0.78, 0x2c1f15], [0.78, 0.62, 0x170f09]];
+      for (const [outer, inner, colr] of bands) m.quad('void', rim(a0, outer), rim(a1, outer), rim(a1, inner), rim(a0, inner), colr);
+      m.tri('void', f(0, 0.2, 0.34), rim(a0, 0.62), rim(a1, 0.62), 0x070403);
+      if (lit) {
+        [[0.38, 0.27, 0x180a04], [0.3, 0.2, 0x2a1105], [0.21, 0.135, 0x461c07], [0.12, 0.075, 0x6c300a]].forEach(([w2, t2, glow], k) => {
+          const edge = (ang) => f(Math.cos(ang) * wide * w2 * (1 + Math.sin(ang * 7 + k) * 0.12), Math.max(0.15, Math.sin(ang) * tall * t2 * (1 + Math.sin(ang * 9 + a) * 0.18)), 0.42 + k * 0.02);
+          m.tri('sign', f(0.5, 0.15, 0.43 + k * 0.02), edge(a0), edge(a1), glow);
+        });
+      }
     }
-    // a jaw of rock around the mouth
-    for (let i = 0; i <= 13; i++) {
-      const ang = Math.PI * (i / 13);
-      const q0 = f(Math.cos(ang) * (wide / 2 + 1.6), Math.sin(ang) * (tall + 1.5), -0.4 + rng.range(-0.6, 1.0));
-      boulder(q0[0], q0[1], q0[2], rng.range(1.7, 3.1), 0x7e7265, 0.9);
+    // a jaw of rock around the mouth, seated against the face (never higher than the ground behind it)
+    for (let i = 0; i <= 17; i++) {
+      const ang = Math.PI * (i / 17);
+      const q0 = f(Math.cos(ang) * (wide / 2 + 1.7), Math.sin(ang) * (tall + 1.2), -0.7 + rng.range(-0.5, 0.8));
+      const behind = f(Math.cos(ang) * (wide / 2 + 1.7), 0, -7);
+      boulder(q0[0], Math.min(q0[1], heightAt(behind[0], behind[2]) - 0.5), q0[2], rng.range(1.7, 3.3), rng.pick([0x7e7265, 0x6c6258, 0x8a7e70]), rng.range(0.6, 1.0));
+    }
+    // shoulders of rock running out either side give the mouth its depth
+    for (const hand of [-1, 1]) {
+      for (let k = 0; k < 4; k++) {
+        const q0 = f(hand * (wide / 2 + 1.5 + rng.range(-0.5, 1.5)), 0.4, 0.8 + k * 1.5);
+        boulder(q0[0], heightAt(q0[0], q0[2]) + 0.8 - k * 0.15, q0[2], 2.9 - k * 0.45, 0x71675c, 0.85);
+      }
+    }
+    // bones picked clean by the door
+    for (let k = 0; k < 7; k++) {
+      const q0 = f(rng.range(-wide * 0.6, wide * 0.6), 0, rng.range(3, 7));
+      const t = rng.range(0, 6.3), len = rng.range(0.7, 2);
+      m.beam('plain', [q0[0], heightAt(q0[0], q0[2]) + 0.15, q0[2]], [q0[0] + Math.cos(t) * len, heightAt(q0[0], q0[2]) + rng.range(0.15, 0.6), q0[2] + Math.sin(t) * len], 0.18, 0xe8dcc4);
     }
     for (let i = 0; i < 9; i++) {
       const q0 = f(rng.range(-wide, wide), 0.4, rng.range(2, 9));
@@ -82,11 +110,8 @@ export function buildStone(ctx) {
     }
     if (lit) {
       const g0 = f(rng.range(-2, 2), 0.3, 1.2);
-      for (let k = 0; k < 3; k++) {
-        const g1 = frame(g0[0], g0[1], g0[2], facing + (k - 1) * 1.05);
-        m.quad('fire', g1(-0.8, 0, 0), g1(0.8, 0, 0), g1(0.35, 1.9, 0), g1(-0.35, 1.9, 0), 0xffffff, [[0, 0], [1.6, 0], [1.15, 1.9], [0.45, 1.9]], [0, 0, rng.next() * 7, 0]);
-      }
-      smoke.add('campfire', g0[0], g0[1] + 3, g0[2], 0.6, 0.5);
+      m.flame(g0[0], g0[1], g0[2], 1.15, a);
+      smoke.add('campfire', g0[0], g0[1] + 3, g0[2], 0.42, 1.5);
     }
     ground.blot(x + ox * 8, z + oz * 8, 17, 0x6a543c, 0.9);
     occupyCircle(x + ox * 5, z + oz * 5, 12);
@@ -108,9 +133,9 @@ export function buildStone(ctx) {
   }
   for (let k = 0; k < 4; k++) {
     const f = frame(camp.x, cy + 0.1, camp.z, (k / 4) * Math.PI);
-    m.quad('fire', f(-1.3, 0, 0), f(1.3, 0, 0), f(0.5, 3.1, 0), f(-0.5, 3.1, 0), 0xffffff, [[0, 0], [2.6, 0], [1.8, 2.2], [0.8, 2.2]], [0, 0, k * 1.7, 0]);
     m.beam('plain', f(-2, 0.2, 0.4), f(1.4, 0.7, -0.2), 0.35, 0x3a2616);
   }
+  m.flame(camp.x, cy + 0.1, camp.z, 1.5, 0.4);
   smoke.add('campfire', camp.x, cy + 3.4, camp.z, 1.15, 1.4);
   const hides = [0xa8875c, 0x8f6c46, 0xbda072, 0x7d5d3e];
   for (let i = 0; i < 9; i++) {
@@ -166,8 +191,15 @@ export function buildStone(ctx) {
   // ---- herds
   const herd = (site, count, deg, spread, size = 1, reach = 34) => {
     const dx = Math.cos(deg * DEG), dz = Math.sin(deg * DEG);
+    const taken = [];
     for (let i = 0; i < count; i++) {
-      const bx = site.x + rng.range(-spread, spread), bz = site.z + rng.range(-spread, spread);
+      let bx = 0, bz = 0, room = false;
+      for (let go = 0; go < 14 && !room; go++) {
+        bx = site.x + rng.range(-spread, spread) * 1.5; bz = site.z + rng.range(-spread, spread) * 1.5;
+        room = taken.every(([x, z]) => Math.hypot(x - bx, z - bz) > 14 * size);
+      }
+      if (!room) continue;
+      taken.push([bx, bz]);
       const path = new Path([[bx - dx * reach, 0, bz - dz * reach], [bx + dx * reach, 0, bz + dz * reach]]);
       if (waterDistance(bx, bz) < 9) continue;
       movers.add('mammoth', path, { offset: reach + rng.range(-reach / 3, reach / 3), speed: rng.range(0.8, 1.2), mode: 'pingpong', ground: true, scale: (i === 0 ? 1.75 : rng.range(0.8, 1.5)) * size });
@@ -220,8 +252,7 @@ export function buildStone(ctx) {
     const off = r.w / 2 + rng.range(-5, 9);
     const x = r.x - r.dz * side * off, z = r.z + r.dx * side * off;
     if (weight(STONE, x, z) < 0.5) continue;
-    if (i % 17 === 0) m.beam('plain', [x - 3, 0.5, z - rng.range(-2, 2)], [x + 3, 0.9, z + rng.range(-2, 2)], rng.range(0.4, 0.8), 0x6d5a44);
-    else boulder(x, Math.max(heightAt(x, z), -0.2), z, rng.chance(0.07) ? rng.range(1.5, 3.2) : rng.range(0.35, 1.1), rng.pick([0x95897a, 0x7d7266, 0xa89a86]), 0.6);
+    boulder(x, Math.max(heightAt(x, z), -0.2), z, rng.chance(0.07) ? rng.range(1.5, 3.2) : rng.range(0.35, 1.1), rng.pick([0x95897a, 0x7d7266, 0xa89a86]), 0.6);
     if (i % 3 === 0 && waterDistance(x, z) > 2) trees.add(BUSH, x + rng.range(-5, 5), z + rng.range(-5, 5), { scale: rng.range(0.4, 0.95), tint: 0xe6eeb0 });
   }
   // outcrops on the high ground
@@ -233,19 +264,7 @@ export function buildStone(ctx) {
     for (let k = 0; k < n; k++) boulder(x + rng.range(-5, 5), base + 0.3, z + rng.range(-5, 5), rng.range(0.8, 3.2));
   }
 
-  // ---- standing stones
-  const ring = SITES.stones;
-  ground.blot(ring.x, ring.z, 32, 0xa28a62, 0.9);
-  occupyCircle(ring.x, ring.z, 30);
-  for (let i = 0; i < 13; i++) {
-    const ang = (i / 13) * Math.PI * 2;
-    const x = ring.x + Math.cos(ang) * 17, z = ring.z + Math.sin(ang) * 17;
-    const tall = rng.range(5.5, 8.5);
-    if (!flightClear(x, z, 2, heightAt(x, z) + tall)) continue;
-    m.box('rock', { x, y: heightAt(x, z) - 0.5, z, w: rng.range(2.2, 3.2), h: tall, d: rng.range(1.1, 1.7), rot: along(-Math.sin(ang), Math.cos(ang)) + rng.range(-0.15, 0.15), taper: rng.range(0.65, 0.9), color: 0x958a7c });
-  }
-  for (const [dx, dz] of [[-4, 0], [4, 0]]) m.box('rock', { x: ring.x + dx, y: heightAt(ring.x + dx, ring.z) - 0.4, z: ring.z + dz, w: 2.6, h: 7.4, d: 1.8, color: 0x8d8274, taper: 0.85 });
-  m.box('rock', { x: ring.x, y: heightAt(ring.x, ring.z) + 6.9, z: ring.z, w: 12.4, h: 1.5, d: 2.2, color: 0x9a8f80 });
+  buildStoneCamp(ctx, { boulder, rocks });
 
   // ---- birds
   const [b1x, b1z] = polar(38, 800);

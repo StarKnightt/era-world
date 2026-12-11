@@ -7,7 +7,7 @@ import {
   smoothstep,
 } from 'three/tsl';
 import { Rng, fbm2, clamp, smooth, hash2 } from '../core/math.js';
-import { R, heightAt, slopeAt, waterDistance, isFree, eraWeights, STONE, ANCIENT, MEDIEVAL, INDUSTRIAL, TODAY, FUTURE, SITES, polar } from './layout.js';
+import { R, heightAt, slopeAt, waterDistance, isFree, visualWeights, STONE, ANCIENT, MEDIEVAL, INDUSTRIAL, TODAY, FUTURE, SITES, polar } from './layout.js';
 
 export const OAK = 'oak', PINE = 'pine', POPLAR = 'poplar', PALM = 'palm', BUSH = 'bush';
 const WHITE_UV = [0.985, 0.03];
@@ -169,7 +169,7 @@ class Builder {
 function prototypes() {
   const out = {};
   const make = (name, fn) => { out[name] = [0, 1, 2].map((lod) => { const b = new Builder(); fn(b, lod, new Rng(name.length * 97 + 5)); return b.geometry(); }); };
-  const bark = 0x4a3826;
+  const bark = 0x7a5c3e;
 
   make(OAK, (b, lod, rng) => {
     if (lod < 2) b.trunk([[0, -0.4, 0, 0.42], [0.1, 2.6, 0, 0.28], [0.2, 4.6, 0.1, 0.18]], lod ? 4 : 7, bark);
@@ -264,7 +264,7 @@ export function createTrees({ scene, sky, quality }) {
       const slope = slopeAt(x, z);
       if (slope > 0.24) continue;
       if (!isFree(x, z, 3)) continue;
-      eraWeights(x, z, W);
+      visualWeights(x, z, W);
       let era = 0, roll = rng.next();
       for (era = 0; era < 5; era++) { roll -= W[era]; if (roll <= 0) break; }
       const clump = fbm2(x / 85, z / 85, 3, 301);
@@ -325,7 +325,7 @@ export function createTrees({ scene, sky, quality }) {
       q.setFromAxisAngle(up, tr.spin);
       // no two crowns the same shape or green
       const h1 = hash2(Math.round(tr.x * 7), Math.round(tr.z * 7), 5), h2 = hash2(Math.round(tr.x * 7), Math.round(tr.z * 7), 9), h3 = hash2(Math.round(tr.x * 7), Math.round(tr.z * 7), 13);
-      m.compose(p.set(tr.x, tr.y, tr.z), q, s.set(tr.scale * (0.82 + h1 * 0.36), tr.scale * (0.82 + h2 * 0.4), tr.scale * (0.82 + h1 * 0.36)));
+      m.compose(p.set(tr.x, tr.y, tr.z), q, s.set(tr.scale * (0.74 + h1 * 0.52), tr.scale * (0.68 + h2 * 0.66), tr.scale * (0.74 + h3 * 0.5)));
       c.setHex(tr.tint);
       const light = 0.74 + h3 * 0.52, warm = (h2 - 0.4) * 0.35;
       // whole stands lean yellow-green or blue-green, and here and there one has turned early

@@ -10,7 +10,7 @@ import { overClouds } from '../render/pipeline.js';
 
 // life s, rise m, size start/end m, opacity, sunlit colour, shaded colour, puffs, wind multiplier
 export const KINDS = {
-  campfire: { life: 14, rise: 46, s0: 0.9, s1: 9, alpha: 0.5, lit: 0xd9cfc0, dark: 0x8a8a92, count: 46, wind: 1.0 },
+  campfire: { life: 12, rise: 34, s0: 0.9, s1: 8, alpha: 0.25, lit: 0xc2bbb0, dark: 0x787a84, count: 78, wind: 0.42 },
   chimney: { life: 11, rise: 17, s0: 0.5, s1: 4.6, alpha: 0.34, lit: 0xe4d8c8, dark: 0x9a96a0, count: 22, wind: 0.9 },
   factory: { life: 22, rise: 68, s0: 2.6, s1: 23, alpha: 0.5, lit: 0xcdb59a, dark: 0x5f5a5e, count: 60, wind: 1.35 },
   factoryPale: { life: 18, rise: 54, s0: 2.2, s1: 18, alpha: 0.46, lit: 0xf2e6d4, dark: 0x9d9aa2, count: 48, wind: 1.3 },

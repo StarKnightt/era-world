@@ -19,7 +19,8 @@ const report = await page.evaluate((step) => {
     pod: { size: 0.14, near: 55 },
     airship: { size: 0.22, near: 110 },
     balloon: { size: 0.18, near: 80 },
-    person: { size: 0.045, near: 55 },
+    drone: { size: 0.09, near: 36 },
+    person: { size: 0.085, near: 28 },          // the detail pass wants figures that read at 20-40 m
     smoke: { cover: 0.16 },                 // share of frame height × opacity
   };
   const worst = {};

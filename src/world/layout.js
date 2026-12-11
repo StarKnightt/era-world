@@ -34,6 +34,29 @@ export function eraWeights(x, z, out = new Float32Array(6)) {
   return out;
 }
 
+/** How far (degrees) the visible border swings from the true one at a point: tens of metres either way. */
+export function borderSwing(x, z) {
+  const metres = noise2(x / 150, z / 150, 71) * 95 + noise2(x / 62, z / 62, 72) * 44 + noise2(x / 24, z / 24, 73) * 15;
+  return metres / Math.max(Math.hypot(x, z), 190) / DEG;
+}
+
+/**
+ * The weights as the eye sees them: the same six slices with borders that wander, so the disc never reads as a pie
+ * chart. For ground colour and planting only; heights, the sound mix and the building rules keep eraWeights.
+ */
+export function visualWeights(x, z, out = new Float32Array(6)) {
+  out.fill(0);
+  const u = mod(bearing(x, z) + borderSwing(x, z), 360) / 60;
+  const k = Math.round(u);
+  const d = u - k;
+  if (Math.abs(d) < BLEND) {
+    const s = smooth(-BLEND, BLEND, d);
+    out[mod(k, 6)] += s;
+    out[mod(k - 1, 6)] += 1 - s;
+  } else out[mod(Math.floor(u), 6)] = 1;
+  return out;
+}
+
 // ------------------------------------------------------------------ the river
 // bearing, radius, width. It rises in a pool under the central mountain and leaves over the rim as a waterfall.
 const RIVER_CTRL = [

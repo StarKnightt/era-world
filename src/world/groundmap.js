@@ -20,6 +20,8 @@ export function createGroundMap(size) {
 
   const api = {
     canvas,
+    /** Every field painted, so crops can be planted in its rows. */
+    fields: [],
     polygon(pts, color, alpha = 1) {
       path(pts, true);
       ctx.globalAlpha = alpha;
@@ -79,6 +81,7 @@ export function createGroundMap(size) {
       let cx = 0, cz = 0, rad = 0;
       for (const [x, z] of pts) { cx += x / pts.length; cz += z / pts.length; }
       for (const [x, z] of pts) rad = Math.max(rad, Math.hypot(x - cx, z - cz));
+      api.fields.push({ pts, base, row, angle, spacing, cx, cz, r2: rad * rad });
       ctx.translate(X(cx), X(cz));
       ctx.rotate(angle);
       ctx.strokeStyle = hex(row);

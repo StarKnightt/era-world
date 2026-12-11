@@ -2,8 +2,10 @@
 // between them, and the clutter every real roof carries.
 import { heightAt, occupyRect } from '../world/layout.js';
 import { OAK } from '../world/trees.js';
-import { corridorDistance } from '../film/path.js';
+import { corridorDistance, filmCamera } from '../film/path.js';
 import { frame } from './common.js';
+import { roofPlant } from './today-life.js';
+import { Rng } from '../core/math.js';
 
 const GLASS = [0x8db2c6, 0x5d7d97, 0xa8916a, 0x7f9d90, 0xbccad1, 0x52636f, 0x9db7c4, 0x6d8c9e];
 const STONE = [0xd8cfbf, 0xc4b8a4, 0xe6e2d8, 0xcfb292, 0xa9aaa8, 0xece7dc];
@@ -15,6 +17,7 @@ export const TOWER_KINDS = ['deco', 'slab', 'drum', 'twist', 'chisel', 'octagon'
 
 export function createTowers(ctx) {
   const { m, rng, movers, trees } = ctx;
+  const plant = new Rng(31337);            // its own stream, so adding roof plant moves no buildings
 
   /** Corners of a rectangle, optionally cut, as a ring at height y (counter-clockwise from above). */
   const ring = (x, y, z, rot, w, d, cut = 0) => {
@@ -57,6 +60,7 @@ export function createTowers(ctx) {
       put(s * (w / 2 - 0.15), y, 0, 0.3, 0.9, d - 0.6, 'plain', wall);
     }
     if (Math.min(w, d) < 7) return;
+    roofPlant(m, plant, x, y, z, w, d, rot);
     const sx = rng.range(-w * 0.22, w * 0.22), sz = rng.range(-d * 0.1, d * 0.1);
     put(sx, y, sz, w * rng.range(0.2, 0.34), rng.range(1.8, 3.6), d * rng.range(0.18, 0.3), 'plain', rng.pick(ROOF));
     const side = rng.sign(), row = side * d * 0.31;
@@ -86,6 +90,31 @@ export function createTowers(ctx) {
       // antennas only up high: on a low roof close to the lens one reads as a stray pole
       const length = rng.range(7, 17);
       if (y - heightAt(p[0], p[2]) > 38) m.beam('iron', [p[0], y, p[2]], [p[0], y + length, p[2]], 0.28, 0xb8bcbe);
+    }
+  };
+
+  const EYES = [44, 45, 46, 47, 48, 49, 50].map((t) => filmCamera(t).position);
+  /** Real depth on a glass face: a slab edge at every floor and fins down it, between two rings of its outline. */
+  const proud = (x, z, lower, upper, storey, { slab = 0xb4aea2, fin = 0x828c94, every = 3.8 } = {}) => {
+    if (Math.min(...EYES.map((e) => Math.hypot(e[0] - x, e[2] - z))) > 230) return;
+    const n = lower.length;
+    const out = (p, k, up = 0) => [x + (p[0] - x) * k, p[1] + up, z + (p[2] - z) * k];
+    const at = (u, i) => [0, 1, 2].map((a) => lower[i][a] + (upper[i][a] - lower[i][a]) * u);
+    const floors = Math.max(1, Math.round((upper[0][1] - lower[0][1]) / storey));
+    for (let f = 0; f <= floors; f++) {
+      const ringAt = Array.from({ length: n }, (_, i) => at(f / floors, i));
+      m.loft('white', [ringAt.map((p) => out(p, 1.045, -0.2)), ringAt.map((p) => out(p, 1.045, 0.2))], slab, {});
+    }
+    for (let i = 0; i < n; i++) {
+      const j = (i + 1) % n;
+      const side = Math.hypot(lower[j][0] - lower[i][0], lower[j][2] - lower[i][2]);
+      const bays = Math.max(1, Math.round(side / every));
+      for (let b = 0; b < bays; b++) {
+        const t = b / bays;
+        const foot = [0, 1, 2].map((a) => lower[i][a] + (lower[j][a] - lower[i][a]) * t);
+        const head = [0, 1, 2].map((a) => upper[i][a] + (upper[j][a] - upper[i][a]) * t);
+        m.beam('white', out(foot, 1.035), out(head, 1.035), 0.2, fin);
+      }
     }
   };
 
@@ -144,6 +173,7 @@ export function createTowers(ctx) {
         rings.push(ring(x, b + k * 4, z, rot + t * 1.35, w * (1 - t * 0.24), d * 0.78 * (1 - t * 0.24), Math.min(w, d) * 0.17));
       }
       m.loft('glass', rings, glass, { floor: 4, bay: 2.1, seed, cap: 'plain', capColor: 0x8a867c });
+      for (let k = 0; k < floors; k++) proud(x, z, rings[k], rings[k + 1], 4);
       for (let i = 1; i < rings[0].length; i += 2) {
         for (let k = 0; k < floors; k += 2) m.beam('white', rings[k][i], rings[Math.min(floors, k + 2)][i], 0.55, 0xdedcd4);
       }
@@ -161,6 +191,7 @@ export function createTowers(ctx) {
       for (const [share, k] of [[0.74, 1], [0.17, 0.76], [0.09, 0.5]]) {
         const cut = Math.min(w, d) * 0.28 * k;
         m.loft('glass', [ring(x, at, z, rot, w * k, d * k, cut), ring(x, at + h * share, z, rot, w * k, d * k, cut)], glass, { floor: 3.9, bay: 1.9, seed, cap: 'plain', capColor: 0xb4b0a6 });
+        proud(x, z, ring(x, at, z, rot, w * k, d * k, cut), ring(x, at + h * share, z, rot, w * k, d * k, cut), 3.9);
         at += h * share;
         m.loft('white', [ring(x, at - 0.8, z, rot, w * k + 0.8, d * k + 0.8, cut), ring(x, at + 0.4, z, rot, w * k + 0.8, d * k + 0.8, cut)], 0xe2dfd6, {});
       }

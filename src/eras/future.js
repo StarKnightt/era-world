@@ -7,6 +7,7 @@ import { Path, curve } from '../life/movers.js';
 import { OAK, BUSH, PALM } from '../world/trees.js';
 import { corridorDistance } from '../film/path.js';
 import { createFutureTowers, reachOf } from './future-towers.js';
+import { futureLife } from './future-life.js';
 import {
   polar, heightAt, waterDistance, isFree, flightClear, frame, riverAt, riverSAtBearing, route, drape,
   buildable, weight, tangent, along, bridge, scatterDisc, DEG, SUN,
@@ -191,6 +192,7 @@ export function buildFuture(ctx) {
   }
 
   // ---------------------------------------------------------------- curving walks
+  const walks = [];
   for (const ctrl of [
     [[302, 420], [312, 520], [324, 500], [336, 590], [348, 560], [357, 640]],
     [[303, 760], [314, 690], [326, 720], [338, 640], [350, 690], [358, 780]],
@@ -198,7 +200,8 @@ export function buildFuture(ctx) {
     [[322, 380], [326, 520], [320, 640], [327, 760], [322, 900]],
   ]) {
     const pts = route(ctrl, 6);
-    ground.line(pts, 9, 0xe8e2d0, 0.95);
+    walks.push(pts);
+    ground.line(pts, 6.5, 0xd2ccb8, 0.97);
     ground.line(pts, 1.1, 0x58c8c8, 0.9);
     movers.stream('pod', new Path(drape(pts, 1.6, 2)), 3, { speed: 8, mode: 'pingpong', seed: pts.length, scale: 0.45 });
     for (let i = 0; i < pts.length; i += 9) {
@@ -259,6 +262,8 @@ export function buildFuture(ctx) {
       trees.add(rng.chance(0.15) ? PALM : rng.chance(0.4) ? BUSH : OAK, x, z, { scale: rng.range(0.5, 0.9), tint: rng.pick([0xffffff, 0xe0ffc8]) });
     }
   }
+
+  futureLife(ctx, { towers: placed, walks });
 
   const [b1, b2] = polar(333, 775);
   birds.flock(b1, 72, b2, { radius: 45, speed: 0.2, count: 22, spread: 14, color: 0xf6f3ec, size: 1.0 });

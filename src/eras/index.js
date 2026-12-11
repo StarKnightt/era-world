@@ -7,6 +7,8 @@ import { buildMedieval } from './medieval.js';
 import { buildIndustrial } from './industrial.js';
 import { buildToday } from './today.js';
 import { buildFuture } from './future.js';
+import { buildBorders } from './borders.js';
+import { buildCliffs } from './cliffs.js';
 
 const ERAS = [
   ['raising the caves', 'stone', buildStone],
@@ -15,6 +17,8 @@ const ERAS = [
   ['firing the furnaces', 'industrial', buildIndustrial],
   ['switching the city on', 'today', buildToday],
   ['growing the future', 'future', buildFuture],
+  ['blending the ages', 'borders', buildBorders],
+  ['breaking the cliffs', 'cliffs', buildCliffs],
 ];
 
 export async function buildEras(ctx, progress) {

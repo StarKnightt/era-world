@@ -2,6 +2,7 @@
 // barges on the river, terraced streets, gasholders, and the grey-gold air of all of it.
 import { SITES, INDUSTRIAL, occupyCircle, occupyLine, occupyRect } from '../world/layout.js';
 import { Path, curve } from '../life/movers.js';
+import { workLife, heap } from './industrial-life.js';
 import {
   polar, heightAt, waterDistance, isFree, flightClear, frame, riverAt, riverSAtBearing, route, drape, road, house,
   buildable, weight, tangent, along, bridge,
@@ -135,13 +136,16 @@ export function buildIndustrial(ctx) {
     movers.add('loco', line, { offset: head, speed, scale: 1.12 });
     for (let i = 1; i <= 7; i++) movers.add('coach', line, { offset: head - i * 11.2, speed, scale: 1.08, color: i === 1 ? 0x2c2a28 : i % 2 ? 0x8a3328 : 0x6e4a30 });
     const stack = (t) => { const s = (((head + speed * t + 4.2) % L) + L) % L; const p = line.at(s, {}); return [p.x, p.y + 5.9, p.z]; };
-    smoke.trail('steam', stack, 0.9, 2.4);
+    smoke.trail('steam', stack, 1.35, 3.6);
     // a second, slower goods train going the other way
     const back = new Path([at(L, -1.5, DECK + 0.2), at(0, -1.5, DECK + 0.2)]);
-    movers.add('loco', back, { offset: 40, speed: 8 });
-    for (let i = 1; i <= 5; i++) movers.add('coach', back, { offset: 40 - i * 10.6, speed: 8, color: 0x4a3c30 });
-    smoke.trail('steam', (t) => { const s = (((44 + 8 * t) % L) + L) % L; const p = back.at(s, {}); return [p.x, p.y + 5.4, p.z]; }, 0.65, 1.6);
+    movers.add('loco', back, { offset: -250, speed: 8 });
+    for (let i = 1; i <= 5; i++) movers.add('coach', back, { offset: -250 - i * 10.6, speed: 8, color: 0x4a3c30 });
+    smoke.trail('steam', (t) => { const s = (((-246 + 8 * t) % L) + L) % L; const p = back.at(s, {}); return [p.x, p.y + 5.4, p.z]; }, 0.65, 1.6);
   }
+
+  // kept clear for the highway's ramp down out of the city
+  occupyLine([polar(229.5, 802), polar(233.5, 788), polar(237, 772), polar(240, 758)], 26);
 
   // ---------------------------------------------------------------- streets
   const main = route([[181, 598], [190, 590], [200, 570], [210, 582], [222, 614], [233, 640], [241, 668]]);
@@ -264,8 +268,8 @@ export function buildIndustrial(ctx) {
     const [x, z] = polar(rng.range(183, 238), rng.range(440, 960));
     if (weight(INDUSTRIAL, x, z) < 0.7 || !isFree(x, z, 9) || waterDistance(x, z) < 12) continue;
     const r = rng.range(4, 9);
-    m.dome('plain', { x, y: heightAt(x, z) - 0.4, z, r, h: r * 0.52, seg: 16, rings: 5, color: rng.pick([0x201c1a, 0x2c2622, 0x6a5640]) });
-    ground.blot(x, z, r * 2.4, 0x342c26, 0.85);
+    heap(m, x, heightAt(x, z), z, r, rng.pick([0x46413e, 0x524c48, 0x766050]), r > 6.5 ? 1.35 : 1);
+    ground.blot(x, z, r * 2.0, 0x443a32, 0.55);
     occupyCircle(x, z, r + 1);
   }
   for (const deg of [188, 195.5, 214, 218.5, 232]) {
@@ -330,6 +334,8 @@ export function buildIndustrial(ctx) {
     const pts = route([[190, 1092 + k * 7], [200, 1100 + k * 7.5], [209, 1088 + k * 6]], 8).filter(([x, z]) => isFree(x, z) && Math.hypot(x, z) < 1176);
     if (pts.length > 3) ground.line(pts, 2.2, 0x1c1816, 0.95);
   }
+
+  workLife(ctx, { streets: [[main, 110, 7], [back, 60, 5], [south, 40, 5]] });
 
   // ---------------------------------------------------------------- an airship, and pigeons
   const loop = [];

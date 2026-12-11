@@ -5,13 +5,42 @@ import { Path, curve } from '../life/movers.js';
 import { OAK, POPLAR, BUSH } from '../world/trees.js';
 import {
   polar, heightAt, waterDistance, isFree, flightClear, frame, riverAt, riverSAtBearing, route, drape,
-  buildable, weight, tangent, along, bridge, scatterDisc, DEG,
+  buildable, weight, tangent, along, bridge, scatterDisc, DEG, Rng,
 } from './common.js';
 import { createTowers, TOWER_KINDS } from './today-towers.js';
 import { corridorDistance } from '../film/path.js';
+import { cityLife, landmarks } from './today-life.js';
 
 // the mix on a real road: mostly white, silver, grey and black, with the odd muted colour
-const CARS = [0xe4e4e2, 0xdcdcda, 0xf0f0ec, 0xaeb2b6, 0x92979c, 0x6a6e74, 0x3a3d42, 0x26282c, 0x7c3a34, 0x3c526c, 0xb8ac94];
+const CARS = [0xe4e4e2, 0xdcdcda, 0xf0f0ec, 0xaeb2b6, 0x92979c, 0x6a6e74, 0x3a3d42, 0x26282c, 0xc8341c, 0x2c64b4, 0xb8ac94, 0xf0b414, 0xf0b414, 0xf4f4f0];
+
+/** Tiers of seats full of people, a mown pitch with its lines, and two teams on it. */
+function stadiumBowl(ctx, { x, y, z, rot }) {
+  const { m, crowd } = ctx;
+  const rng = new Rng(6006);
+  const f = frame(x, y, z, rot);
+  const tiers = 8;
+  for (let k = 0; k < tiers; k++) {
+    const r0 = 24 + (k * 17) / tiers, r1 = 24 + ((k + 1) * 17) / tiers;
+    const up = 1.4 + (k * 13) / tiers;
+    m.cylinder('plain', { x, y: y + up, z, r: r0, h: 13 / tiers, seg: 56, color: 0xcfc9bc, cap: false, squash: 0.74, rot });
+    m.disc('plain', { x, y: y + up + 13 / tiers, z, r: r1, inner: r0, seg: 56, color: k === 3 || k === 4 ? 0x9a3a30 : 0x8e9498, squash: 0.74, rot });
+    for (let i = 0; i < 70 + k * 12; i++) {
+      const a = rng.range(0, Math.PI * 2), r = rng.range(r0 + 0.5, r1 - 0.4);
+      const p = f(Math.sin(a) * r, 0, Math.cos(a) * r * 0.74);
+      m.box('paint', { x: p[0], y: y + up + 13 / tiers, z: p[2], w: 0.75, h: 0.95, d: 0.75, rot: rot + a, color: rng.pick([0xe8e4dc, 0xc83a2c, 0x2e62a8, 0xe0a824, 0x24282e, 0x3a7a4c]) });
+    }
+  }
+  // the pitch, mown in stripes, with its white lines
+  const flat = (lx, lz, w, d, mat, color, up = 1.5) => { const p = f(lx, up, lz); m.box(mat, { x: p[0], y: p[1], z: p[2], w, h: 0.1, d, rot, color }); };
+  m.disc('plain', { x, y: y + 1.35, z, r: 24, seg: 56, color: 0x8a7a62, squash: 0.74, rot });
+  for (let i = -5; i < 5; i++) flat(i * 3 + 1.5, 0, 3, 20, 'garden', i % 2 ? 0xc8f490 : 0x9cd070);
+  for (const [lx, lz, w, d] of [[0, 10, 30, 0.35], [0, -10, 30, 0.35], [15, 0, 0.35, 20], [-15, 0, 0.35, 20], [0, 0, 0.35, 20], [12, 0, 0.35, 10], [-12, 0, 0.35, 10], [13.5, 5, 3, 0.35], [13.5, -5, 3, 0.35], [-13.5, 5, 3, 0.35], [-13.5, -5, 3, 0.35]]) flat(lx, lz, w, d, 'paint', 0xf4f4f0, 1.58);
+  for (let i = 0; i < 22; i++) {
+    const p = f(rng.range(-13, 13), 1.65, rng.range(-8.5, 8.5));
+    crowd.add('plain', p[0], p[2], { y: p[1], wander: rng.range(0.8, 2.5), color: i % 2 ? 0xf4f4f0 : 0xd0281c, scale: 1.35 });
+  }
+}
 
 export function buildToday(ctx) {
   const { m, rng, ground, smoke, movers, trees, birds } = ctx;
@@ -62,7 +91,7 @@ export function buildToday(ctx) {
     highways.push({ pts, width, lanes });
     return pts;
   };
-  const ringRoad = elevated([[237, 772], [243, 748], [250, 742], [258, 762], [268, 780], [278, 760], [286, 724], [293, 700], [301, 650]], 15, 17, { lanes: 4 });
+  const ringRoad = elevated([[229.5, 802], [233.5, 788], [237, 772], [243, 748], [250, 742], [258, 762], [268, 780], [278, 760], [286, 724], [293, 700], [301, 650]], 15, 17, { lanes: 4 });
   const radial = elevated([[245.5, 390], [246.5, 520], [247, 640], [247, 742], [248, 840], [250, 940], [252, 1060], [253, 1140]], 8.5, 14, { lanes: 4 });
   // the interchange: two loop ramps
   const knot = SITES.interchange;
@@ -125,8 +154,7 @@ export function buildToday(ctx) {
     const ring = (rx, h, color, mat = 'facade') => m.cylinder(mat, { x, y, z, r: rx * 0.9, r2: rx, h, seg: 48, color, cap: false, squash: 0.76, rot, floor: 4, bay: 3 });
     if (flightClear(x, z, 48, y + 24)) {
       ring(44, 15, 0xe8e2d4);
-      m.cylinder('plain', { x, y: y + 1, z, r: 24, r2: 41, h: 13.5, seg: 48, color: 0x8a3c34, cap: false, squash: 0.76, rot });
-      m.disc('garden', { x, y: y + 1.2, z, r: 24, seg: 48, color: 0xc8f090, squash: 0.66, rot });
+      stadiumBowl(ctx, { x, y, z, rot });
       m.disc('white', { x, y: y + 17.5, z, r: 47, inner: 36, seg: 48, color: 0xf2f2f0, squash: 0.76, rot });
       for (let i = 0; i < 4; i++) {
         const f = frame(x, y, z, rot);
@@ -181,12 +209,15 @@ export function buildToday(ctx) {
 
   // ---------------------------------------------------------------- blocks on the grid
   const BLOCK = 40, STREET = 11, PITCH = BLOCK + STREET;
+  const taken = landmarks(ctx, { inside, grid, pitch: PITCH, clear: flightClear });
   let deck = 0;
   const nextKind = () => TOWER_KINDS[(deck++ * 4) % TOWER_KINDS.length];     // neighbours never match
   for (let i = -8; i <= 8; i++) {
     for (let j = -7; j <= 8; j++) {
       const c = grid(i * PITCH, 0, j * PITCH);
       const x = c[0], z = c[2];
+      // a block given over to a building site or a square is planned as before, but not built
+      m.mute = taken.some((t) => Math.hypot(t.x - x, t.z - z) < t.r + 6);
       if (!inside(x, z) || Math.hypot(x, z) > 1150 || Math.hypot(x, z) < 330 || waterDistance(x, z) < 22 || !isFree(x, z)) continue;
       const density = heightHere(x, z);
       const corners = (inset) => [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => { const p = grid(i * PITCH + a * (BLOCK / 2 - inset), 0, j * PITCH + b * (BLOCK / 2 - inset)); return [p[0], p[2]]; });
@@ -251,6 +282,8 @@ export function buildToday(ctx) {
       }
     }
   }
+  m.mute = false;
+  for (const t of taken) occupyCircle(t.x, t.z, t.r);
   // the towers just where the industrial age ends and where the future begins
   for (const [deg, r, w, h, kind] of [[241, 575, 17, 40, 'brick'], [243.5, 530, 20, 62, 'deco'], [239.5, 640, 22, 24, 'brick'], [298, 560, 20, 70, 'drum'], [300.5, 612, 18, 58, 'twist'], [296, 780, 18, 40, 'flats']]) {
     const [x, z] = polar(deg, r);
@@ -258,6 +291,7 @@ export function buildToday(ctx) {
   }
 
   // ---------------------------------------------------------------- streets and their traffic
+  const streets = [], banks = [];
   const streetLine = (fixed, from, to, alongX) => {
     let run = [];
     const runs = [];
@@ -269,17 +303,18 @@ export function buildToday(ctx) {
     }
     if (run.length > 5) runs.push(run);
     for (const r of runs) {
+      streets.push(r);
       ground.line(r, STREET + 4, 0xaaa69c, 0.9, null, 'butt');
       ground.line(r, STREET, 0x5e6062, 0.98, null, 'butt');
       ground.line(r, 1.6, 0x535557, 0.55, null, 'butt');
       ground.line(r, 0.4, 0xc8b472, 0.7, null, 'butt');
       for (const side of [-1, 1]) ground.line(r.map(([x, z], k) => { const a = r[Math.max(0, k - 1)], b = r[Math.min(r.length - 1, k + 1)]; const l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return [x - ((b[1] - a[1]) / l) * side * 2.7, z + ((b[0] - a[0]) / l) * side * 2.7]; }), 0.3, 0xe4e2d8, 0.6, [3, 5]);
       const path = new Path(r.map(([x, z]) => [x, heightAt(x, z) + 0.12, z]));
-      const n = Math.floor(path.length / 42);
+      const n = Math.max(2, Math.floor(path.length / 34));
       if (n > 0) {
         const pick = (g) => (g.chance(0.07) ? 'bus' : g.chance(0.08) ? 'truck' : g.chance(0.12) ? 'van' : g.chance(0.3) ? 'suv' : 'car');
         movers.stream(pick, path, Math.ceil(n * 0.6), { colors: CARS, speed: 9 + rng.range(0, 4), lane: 2.6, ground: true, seed: rng.int(1, 9999) });
-        movers.stream('car', new Path([...path.p].reverse()), Math.floor(n * 0.5), { colors: CARS, speed: 9 + rng.range(0, 4), lane: 2.6, ground: true, seed: rng.int(1, 9999) });
+        movers.stream('car', new Path([...path.p].reverse()), Math.max(1, Math.floor(n * 0.5)), { colors: CARS, speed: 9 + rng.range(0, 4), lane: 2.6, ground: true, seed: rng.int(1, 9999) });
       }
     }
   };
@@ -295,8 +330,8 @@ export function buildToday(ctx) {
       for (const side of [-1, 1]) {
         for (let k = -4; k <= 4; k += 2) {
           const a = grid(lx + k, 0, lz + side * 8), b = grid(lx + side * 8, 0, lz + k);
-          ground.rect(a[0], a[2], 1, 3.4, base, 0xe8e6dc, 0.85);
-          ground.rect(b[0], b[2], 3.4, 1, base, 0xe8e6dc, 0.85);
+          ground.rect(a[0], a[2], 1.15, 3.9, base, 0xf6f4ea, 0.98);
+          ground.rect(b[0], b[2], 3.9, 1.15, base, 0xf6f4ea, 0.98);
         }
       }
     }
@@ -312,8 +347,8 @@ export function buildToday(ctx) {
       }
     }
   };
-  traffic(ringRoad, 3.4, 23);
-  traffic(radial, 2.4, 19);
+  traffic(ringRoad, 5.2, 23);
+  traffic(radial, 4.0, 19);
   for (const [i, pts] of loops.entries()) movers.stream('car', new Path(pts), 9, { colors: CARS, speed: 11, lane: 1.8, seed: 70 + i });
 
   // ---------------------------------------------------------------- bridges
@@ -433,7 +468,8 @@ export function buildToday(ctx) {
           ground.line(run, 17, 0x6c8640, 0.95);
           ground.line(run, 7, 0x606264, 0.98);
           ground.line(run, 0.35, 0xc8b472, 0.8);
-          movers.stream('car', new Path(run.map(([x, z]) => [x, heightAt(x, z) + 0.12, z])), Math.floor(run.length / 7), { colors: CARS, speed: 10, lane: 1.8, ground: true, seed: rng.int(1, 9999) });
+          banks.push(run);
+          movers.stream('car', new Path(run.map(([x, z]) => [x, heightAt(x, z) + 0.12, z])), Math.max(2, Math.floor(run.length / 5)), { colors: CARS, speed: 10, lane: 1.8, ground: true, seed: rng.int(1, 9999) });
         }
         run = [];
       };
@@ -497,6 +533,9 @@ export function buildToday(ctx) {
     const p = rng.chance(0.5) ? grid(a, 0, b) : grid(b, 0, a);
     if (inside(p[0], p[2]) && isFree(p[0], p[2], 1) && waterDistance(p[0], p[2]) > 5) trees.add(OAK, p[0], p[2], { scale: rng.range(0.36, 0.56) });
   }
+
+  cityLife(ctx, { runs: streets, half: STREET / 2, grid, pitch: PITCH, inside });
+  cityLife(ctx, { runs: banks, half: 3.5, grid, pitch: PITCH, inside: () => false });
 
   // ---------------------------------------------------------------- gulls
   const [g1, g2] = polar(272, 1010);

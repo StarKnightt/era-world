@@ -1,6 +1,6 @@
 // Plays the page the way a person would, on a desktop and on a phone, and screenshots each state.
-//   node tools/ui-check.mjs [--dist]
-// --dist tests the built index.html instead of the dev server.
+//   node tools/ui-check.mjs [--dist | --url=https://...]
+// --dist tests the built index.html instead of the dev server, --url a page that is already served.
 import fs from 'node:fs';
 import path from 'node:path';
 import { devices } from 'playwright';
@@ -8,7 +8,8 @@ import { ROOT, startDev, serveStatic, launchBrowser, assertGpu, watchPage, bye }
 
 const out = path.join(ROOT, '.shots');
 fs.mkdirSync(out, { recursive: true });
-const url = process.argv.includes('--dist') ? await serveStatic(path.join(ROOT, 'dist')) : await startDev();
+const given = process.argv.find((a) => a.startsWith('--url='))?.slice('--url='.length);
+const url = given ?? (process.argv.includes('--dist') ? await serveStatic(path.join(ROOT, 'dist')) : await startDev());
 const browser = await launchBrowser();
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const failures = [];

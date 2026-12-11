@@ -14,6 +14,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { spawn, execFileSync } from 'node:child_process';
 import { serveStatic, launchBrowser, assertGpu, watchPage, bye, onExit, ROOT } from './browser.mjs';
+import { FIRST_CUT, touchesEnds, withFirstCutEnds } from './film-ends.mjs';
 
 const opt = (name, def) => { const a = process.argv.find((x) => x.startsWith(`--${name}=`)); return a ? a.slice(name.length + 3) : def; };
 const flag = (name) => process.argv.includes(`--${name}`);
@@ -30,8 +31,11 @@ try { os.setPriority(os.constants.priority.PRIORITY_BELOW_NORMAL); } catch { /* 
 const dist = path.join(ROOT, 'dist');
 const html = path.join(dist, 'index.html');
 if (!fs.existsSync(html)) throw new Error('run `pnpm build` first');
+// the film opens and closes on the first cut's own frames (film-ends.mjs); --new-ends leaves that out
+const KEEP_ENDS = !flag('new-ends');
+if (KEEP_ENDS && !fs.existsSync(FIRST_CUT)) throw new Error(`the first cut is missing (${FIRST_CUT}); pass --new-ends to render without it`);
 // pieces are only reused if the page they came from is unchanged
-const build = crypto.createHash('sha1').update(fs.readFileSync(html)).update(`${SAMPLES} ss${SS} cq16`).digest('hex').slice(0, 10);
+const build = crypto.createHash('sha1').update(fs.readFileSync(html)).update(`${SAMPLES} ss${SS} cq16${KEEP_ENDS ? ' first-cut-ends' : ''}`).digest('hex').slice(0, 10);
 const work = path.join(ROOT, '.film', TEST ? `${build}-test` : build);
 if (TEST) fs.rmSync(work, { recursive: true, force: true });
 const media = path.join(ROOT, 'media');
@@ -92,11 +96,14 @@ const nvenc = (rate) => [
   '-color_primaries', 'bt709', '-color_trc', 'bt709', '-colorspace', 'bt709', '-color_range', 'tv',
 ];
 
-function encoder(file) {
+function encoder(file, first, last) {
+  // CPU on purpose: scale_cuda cannot do the JPEG-to-BT.709 colour conversion in the same pass
+  const convert = `scale=${W}:${H}:flags=lanczos+accurate_rnd+full_chroma_int:in_range=pc:in_color_matrix=bt601:out_range=tv:out_color_matrix=bt709,format=yuv420p`;
+  const frames = Math.round(duration * FPS);
+  const ends = KEEP_ENDS && touchesEnds(first, last, frames) ? withFirstCutEnds({ first, total: frames, fps: FPS, convert }) : null;
   const ff = spawn('ffmpeg', [
     '-y', '-loglevel', 'error', '-f', 'image2pipe', '-framerate', `${FPS}`, '-c:v', 'mjpeg', '-i', '-',
-    // CPU on purpose: scale_cuda cannot do the JPEG-to-BT.709 colour conversion in the same pass
-    '-vf', `scale=${W}:${H}:flags=lanczos+accurate_rnd+full_chroma_int:in_range=pc:in_color_matrix=bt601:out_range=tv:out_color_matrix=bt709,format=yuv420p`,
+    ...(ends ? [...ends.input, '-filter_complex', ends.graph, '-map', '[v]'] : ['-vf', convert]),
     ...nvenc(['-cq', '16', '-b:v', '0', '-maxrate', '120M', '-bufsize', '240M']), file,
   ], { stdio: ['pipe', 'inherit', 'inherit'] });
   const done = new Promise((resolve, reject) => {
@@ -118,8 +125,8 @@ for (let first = 0; first < total; first += PART) {
   parts.push(file);
   if (fs.existsSync(file)) { console.log(`[film] ${name} already rendered`); continue; }
   const temp = path.join(work, `writing-${name}`);
-  const enc = encoder(temp);
   const last = Math.min(total, first + PART);
+  const enc = encoder(temp, first, last);
   await preroll(first / FPS);
   for (let i = first; i < last; i++) {
     await draw(i / FPS, { fps: FPS, samples: SAMPLES });

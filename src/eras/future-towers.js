@@ -3,6 +3,8 @@
 import { heightAt, occupyCircle } from '../world/layout.js';
 import { PALM, BUSH, OAK } from '../world/trees.js';
 import { frame } from './common.js';
+import { terrace } from './future-life.js';
+import { Rng } from '../core/math.js';
 
 const WHITE = 0xf6f4ee, PEARL = 0xe6e8e4, GLASS = [0x8fd0d4, 0x9cc4dc, 0xb4dcd0, 0xd2c8a4, 0x7fb8d8];
 const LEAF = [0xffffff, 0xe8ffc0, 0xc8f0c8];
@@ -11,7 +13,8 @@ const LEAF = [0xffffff, 0xe8ffc0, 0xc8f0c8];
 export const reachOf = (kind, r, h) => (kind === 'hoop' ? h * 0.5 : r * ({ sail: 1.9, petals: 1.8, canopy: 2.1, forest: 1.5, needle: 1.35 }[kind] ?? 1.35));
 
 export function createFutureTowers(ctx) {
-  const { m, rng, ground, trees } = ctx;
+  const { m, rng, ground, trees, crowd } = ctx;
+  const folk = new Rng(4242);              // its own stream, so the people move no buildings
 
   /** A ring of n points: an ellipse a × b, turned by rot, with its corners squared off by `square`. */
   const oval = (x, y, z, a, b, rot = 0, n = 28, square = 1) => {
@@ -28,6 +31,7 @@ export function createFutureTowers(ctx) {
   };
   /** Shrubs around the edge of a terrace. */
   const planting = (x, y, z, a, b, rot, count) => {
+    terrace(crowd, folk, x, y - 0.1, z, a, b, rot);
     const f = frame(x, y, z, rot);
     for (let i = 0; i < count; i++) {
       const t = (i / count) * Math.PI * 2 + rng.range(-0.2, 0.2);
@@ -85,17 +89,27 @@ export function createFutureTowers(ctx) {
       const last = rings[steps];
       rings[steps] = last.map((p, i) => [p[0], p[1] + Math.cos((i / last.length) * Math.PI * 2) * r * 0.9, p[2]]);
       m.loft('glass', rings, glass, { floor: 4, bay: 2.2, seed, smooth: true, cap: 'white', capColor: WHITE });
+      // a point on the twisting skin: kf rings up, af points round, pushed out by `push`
+      const skin = (kf, af, push) => {
+        const k = Math.min(steps - 2, Math.floor(kf)), a = Math.floor(af) % 24, b = (a + 1) % 24, u = af - Math.floor(af), v = kf - k;
+        const mixed = [0, 1, 2].map((c) => (rings[k][a][c] * (1 - u) + rings[k][b][c] * u) * (1 - v) + (rings[k + 1][a][c] * (1 - u) + rings[k + 1][b][c] * u) * v);
+        return [x + (mixed[0] - x) * push, mixed[1], z + (mixed[2] - z) * push];
+      };
+      // two planted channels winding up it: one unbroken band with foliage spilling over its edges
       for (const start of [3, 15]) {
-        for (let k = 0; k < steps - 1; k++) {
-          const i = (start + Math.floor(k * 0.4)) % 24, j = (start + Math.floor((k + 1) * 0.4)) % 24;
-          const out = (p) => [x + (p[0] - x) * 1.07, p[1], z + (p[2] - z) * 1.07];
-          const p = out(rings[k][i]), q = out(rings[k + 1][j]);
-          m.beam('garden', p, q, 2.7, 0xe0f8a8);
-          m.beam('white', [p[0], p[1] - 1.5, p[2]], [q[0], q[1] - 1.5, q[2]], 0.6, WHITE);
-          if (k % 2 === 0) trees.add(BUSH, p[0], p[2], { y: p[1] + 1, scale: rng.range(0.7, 1.2), tint: rng.pick(LEAF) });
+        const n = (steps - 2) * 5;
+        let prev = null;
+        for (let i = 0; i <= n; i++) {
+          const kf = i / 5, af = (start + kf * 0.4) % 24;
+          const p = skin(kf, af, 1.03);
+          const wide = 0.75 + 0.3 * Math.sin(i * 1.7) + 0.2 * Math.sin(i * 0.6);
+          const lo = [p[0], p[1] - wide, p[2]], hi = [p[0], p[1] + wide, p[2]];
+          if (prev) m.quad('garden', prev[0], lo, hi, prev[1], 0xe0f8a8);
+          prev = [lo, hi];
+          const q = skin(kf, af + folk.range(-0.35, 0.35), 1.06);
+          trees.add(BUSH, q[0], q[2], { y: q[1] + folk.range(-1.4, 0.4), scale: folk.range(0.4, 0.9), tint: folk.pick(LEAF) });
         }
       }
-      for (const i of [9, 21]) for (let k = 0; k < steps; k += 2) m.beam('white', rings[k][i], rings[Math.min(steps, k + 2)][i], 0.75, WHITE);
     },
 
     /** A thin curved blade that leans as it rises to a point. */
@@ -287,13 +301,14 @@ export function createFutureTowers(ctx) {
         const a = (i / 12) * Math.PI * 2 + seed;
         trees.add(rng.chance(0.2) ? PALM : BUSH, x + Math.cos(a) * pod * 0.86 * Math.min(1, squash + 0.1), z + Math.sin(a) * pod * 0.86 * squash, { y: ground0 + 6.9, scale: rng.range(0.5, 1.0) });
       }
+      terrace(crowd, folk, x, ground0 + 6.92, z, pod * 0.95, pod * 0.95 * squash, turn);
     }
     forms[kind](x, kind === 'hoop' ? ground0 + 1 : base, z, h, r, glass, seed, yaw);
     const reach = reachOf(kind, r, h);
     occupyCircle(x, z, Math.max(r * 1.8, kind === 'hoop' ? reach * 0.8 : reach));
     ground.circle(x, z, r * 2.9, 0x567c38, 0.9);
-    ground.circle(x, z, r * 2.05, 0xe2ded0, 0.95);
-    ground.line(Array.from({ length: 40 }, (_, i) => [x + Math.cos(i / 39 * 6.2832) * r * 2.9, z + Math.sin(i / 39 * 6.2832) * r * 2.9]), 3, 0xf4f1e8, 0.9);
+    ground.circle(x, z, r * 2.05, 0xc9c3ae, 0.97);
+    ground.line(Array.from({ length: 40 }, (_, i) => [x + Math.cos(i / 39 * 6.2832) * r * 2.9, z + Math.sin(i / 39 * 6.2832) * r * 2.9]), 2.4, 0xd8d2be, 0.97);
     return { x, z, y: ground0, h: kind === 'hoop' ? h : h + 6.8, r: reach, kind };
   };
 }

@@ -27,9 +27,12 @@ export class Mesher {
   constructor(name) {
     this.name = name;
     this.buckets = new Map();
+    /** While set, everything drawn is thrown away: lets a block be planned (and use its random numbers) but not built. */
+    this.mute = false;
   }
 
   bucket(key) {
+    if (this.mute) return { pos: [], nor: [], uv: [], col: [], aux: [], idx: [], n: 0 };
     let b = this.buckets.get(key);
     if (!b) { b = { pos: [], nor: [], uv: [], col: [], aux: [], idx: [], n: 0 }; this.buckets.set(key, b); }
     return b;
@@ -244,6 +247,30 @@ export class Mesher {
       const top = rings[rings.length - 1];
       const mid = [0, 1, 2].map((a) => top.reduce((s, p) => s + p[a], 0) / n);
       for (let i = 0; i < n; i++) this.tri(cap, top[i], top[(i + 1) % n], mid, capColor, [[0, 0], [1, 0], [0.5, 1]]);
+    }
+  }
+
+  /**
+   * Waving cloth. A flag streams from a staff at (x, y, z) along (dx, dz), `length` long and `drop` deep,
+   * narrowing to the fly. With hang, a banner `drop` wide and `length` long hangs from a bar there instead.
+   */
+  flag(x, y, z, dx, dz, length, drop, color, { hang = false, seed = 0 } = {}) {
+    const n = 7;
+    const p = hang
+      ? (t, s) => [x + dx * drop * (s - 0.5), y - length * t, z + dz * drop * (s - 0.5)]
+      : (t, s) => [x + dx * length * t, y - drop * (1 - s) * (1 - t * 0.55) - drop * t * 0.2, z + dz * length * t];
+    for (let i = 0; i < n; i++) {
+      const a = i / n, b = (i + 1) / n;
+      this.quad('cloth', p(a, 0), p(b, 0), p(b, 1), p(a, 1), color, [[a * length, 0], [b * length, 0], [b * length, drop], [a * length, drop]], [0, 0, seed, 0]);
+    }
+  }
+
+  /** A fire: three crossed cards, u across from -1 to 1 and v up from 0 to 1, shaped by the flame material. */
+  flame(x, y, z, size, seed = 0) {
+    for (let k = 0; k < 3; k++) {
+      const a = (k / 3) * Math.PI + seed;
+      const dx = Math.cos(a) * size * 0.85, dz = Math.sin(a) * size * 0.85, top = y + size * 2.3;
+      this.quad('fire', [x - dx, y, z - dz], [x + dx, y, z + dz], [x + dx, top, z + dz], [x - dx, top, z - dz], 0xffffff, [[-1, 0], [1, 0], [1, 1], [-1, 1]], [0, 0, k * 2.3 + seed, 0]);
     }
   }
 

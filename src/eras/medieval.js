@@ -10,6 +10,8 @@ import {
   polar, heightAt, waterDistance, isFree, flightClear, frame, riverAt, riverSAtBearing, route, drape, road, house,
   buildable, weight, tangent, outward, along, bridge, patchwork, DEG,
 } from './common.js';
+import { keep, fair, clearFair, riders, townLife, banner as pennon } from './medieval-detail.js';
+import { villageLife } from './medieval-yards.js';
 
 const WALL = 0xb7a68c, WALLD = 0x9c8c74, ROOFS = [0x9c4a30, 0x8a4230, 0xa85a36, 0x7c4a3c, 0x5f5d66, 0xb0663c];
 
@@ -41,10 +43,9 @@ export function buildMedieval(ctx) {
   const gateAngle = Math.atan2(town.z, town.x) + 0.25;           // faces out toward the river
   const around = (a, r) => [town.x + Math.cos(a) * r, town.z + Math.sin(a) * r];
 
-  const banner = (x, y, z, color) => {
-    m.beam('plain', [x, y, z], [x, y + 4.5, z], 0.18, 0x4a3420);
-    m.tri('plain', [x, y + 4.4, z], [x, y + 2.6, z], [x + 3.4, y + 3.4, z + 1.2], color);
-  };
+  const banner = (x, y, z, color) => pennon(m, x, y, z, color);
+  clearFair(town);
+  ctx.houses = [];
 
   const tower = (x, z, r, h, { roof = true, roofColor = 0x8e4a32, merlons = false, flag = false } = {}) => {
     const g = heightAt(x, z);
@@ -78,6 +79,12 @@ export function buildMedieval(ctx) {
       const g1 = heightAt(ax + (bx - ax) * (i + 1) / n, az + (bz - az) * (i + 1) / n);
       const hi = Math.max(g0, g1) + height, lo = Math.min(g0, g1) - 3;
       m.box('stone', { x, y: lo, z, w: len / n + 0.35, h: hi - lo, d: thick, rot, color: WALL });
+      m.box('ashlar', { x, y: lo, z, w: len / n + 0.4, h: Math.min(g0, g1) + 1.9 - lo, d: thick + 1.1, rot, color: WALLD, taper: 0.9 });
+      m.box('ashlar', { x, y: hi - 0.45, z, w: len / n + 0.4, h: 0.45, d: thick + 0.5, rot, color: 0xcbbb9e, v0: 8 });
+      for (const face of [-1, 1]) {
+        const s = frame(x, hi - height * 0.5, z, rot)(0, 0, face * (thick / 2 + 0.04));
+        m.box('void', { x: s[0], y: s[1], z: s[2], w: 0.32, h: 1.7, d: 0.12, rot, color: 0x120c08 });
+      }
       const f = frame(x, hi, z, rot);
       for (let k = -1; k <= 1; k++) {
         const p = f(k * (len / n) / 3, 0, thick / 2 - 0.3);
@@ -135,31 +142,15 @@ export function buildMedieval(ctx) {
   {
     const rot = gateAngle * -1 + 0.2;
     const [x, z] = around(gateAngle + Math.PI, 6);
-    const g = heightAt(x, z);
-    const h = 34;
-    m.box('stone', { x, y: g - 4, z, w: 20, h: h + 4, d: 17, rot, color: WALL, floor: 0, bay: 0 });
-    for (let k = 0; k < 3; k++) {
-      for (let side = 0; side < 4; side++) {
-        const f = frame(x, g, z, rot + side * Math.PI / 2);
-        const half = side % 2 ? 10 : 8.5;
-        for (const lx of [-4, 0, 4]) { const p = f(lx, 8 + k * 6.5, half); m.box('void', { x: p[0], y: p[1], z: p[2], w: 1.1, h: 2.5, d: 0.35, rot: rot + side * Math.PI / 2, color: 0x181109 }); }
-      }
-    }
-    m.box('stone', { x, y: g + h, z, w: 21.6, h: 1.6, d: 18.6, rot, color: WALL });
-    m.hip('tile', { x, y: g + h + 1.6, z, w: 17, d: 14, h: 9, rot, color: 0x51525c });
-    const f = frame(x, g, z, rot);
-    for (const [lx, lz] of [[-10, -8.5], [10, -8.5], [-10, 8.5], [10, 8.5]]) {
-      const p = f(lx, 0, lz);
-      m.cylinder('stone', { x: p[0], y: g - 3, z: p[2], r: 3, h: h + 8, seg: 14, color: WALL });
-      m.cylinder('stone', { x: p[0], y: g + h + 5, z: p[2], r: 3.5, h: 1.2, seg: 14, color: WALL });
-      m.cone('tile', { x: p[0], y: g + h + 6.2, z: p[2], r: 4, h: 8.5, color: 0x8e4a32 });
-      banner(p[0], g + h + 14.2, p[2], 0xc9a23a);
-    }
+    keep(ctx, { x, z, rot, gate: around(gateAngle, 100) });
     occupyRect(x, z, 28, 25, rot);
     // great hall beside it
     const [hx, hz] = around(gateAngle + 2.2, 24);
     house(ctx, hx, hz, -gateAngle - 2.2 + Math.PI / 2, { w: 22, d: 10, h: 9, wall: 'stone', wallColor: WALL, roofColor: 0x8e4a32, floor: 4, bay: 4, roofH: 7 });
   }
+
+  townLife(ctx, { around, outer });
+  fair(ctx, town);
 
   // ---------------------------------------------------------------- the church
   {
@@ -232,6 +223,18 @@ export function buildMedieval(ctx) {
   // ---------------------------------------------------------------- bridge and roads
   const bs = riverSAtBearing(146);
   const deck = bridge(ctx, bs, { width: 7.5, color: WALL, rise: 3.5 });
+  // a company of knights crossing, with flags along the parapets
+  const half = (side) => deck.map((p, i) => {
+    const a = deck[Math.max(0, i - 1)], b = deck[Math.min(deck.length - 1, i + 1)];
+    const dx = b[0] - a[0], dz = b[2] - a[2], l = Math.hypot(dx, dz) || 1;
+    return [p[0] - (dz / l) * side * 1.8, p[1] + 0.05, p[2] + (dx / l) * side * 1.8];
+  });
+  const crossing = new Path([...half(1), ...half(-1).reverse()], { closed: true });
+  riders(ctx, crossing, 8, { speed: 1.5, mode: 'loop', y: 'path', start: 4, seed: 3 });
+  for (let i = 3; i < deck.length - 2; i += 6) {
+    const dx = deck[i + 1][0] - deck[i - 1][0], dz = deck[i + 1][2] - deck[i - 1][2], l = Math.hypot(dx, dz);
+    for (const side of [-1, 1]) pennon(m, deck[i][0] - (dz / l) * side * 3.6, deck[i][1] + 0.9, deck[i][2] + (dx / l) * side * 3.6, side > 0 ? 0xc02a1e : 0x1e4a9c, 0.75);
+  }
   const gate = around(gateAngle, 100);
   const nearEnd = Math.hypot(deck[0][0] - town.x, deck[0][2] - town.z) < Math.hypot(deck.at(-1)[0] - town.x, deck.at(-1)[2] - town.z) ? deck[0] : deck.at(-1);
   const farEnd = nearEnd === deck[0] ? deck.at(-1) : deck[0];
@@ -328,6 +331,9 @@ export function buildMedieval(ctx) {
     }
   }
 
+  villageLife(ctx, { houses: ctx.houses, town });
+  ctx.houses = null;
+
   // ---------------------------------------------------------------- fields and hedgerows
   patchwork(ctx, MEDIEVAL, {
     deg0: 121, deg1: 180, r0: 380, r1: 1180, size: 52, edge: 0x2f4416,
@@ -401,7 +407,7 @@ export function buildMedieval(ctx) {
   const river = new Path(water);
   movers.add('canoe', river, { offset: river.length * 0.3, speed: 2.4, mode: 'pingpong', bob: 0.06, lane: 5 });
   movers.add('barge', river, { offset: river.length * 0.62, speed: 1.8, mode: 'pingpong', bob: 0.05, lane: -5, scale: 0.6 });
-  movers.add('felucca', river, { offset: river.length * 0.85, speed: 3, mode: 'pingpong', bob: 0.08, lane: 3, scale: 0.8 });
+  movers.add('felucca', river, { offset: river.length * 0.85, speed: 3, mode: 'pingpong', bob: 0.08, lift: -0.3, lane: 3, scale: 0.8 });
   const [c1, c2] = polar(151, 585);
   birds.flock(c1, top + 52, c2, { radius: 34, speed: 0.28, count: 34, spread: 15, size: 0.9 });
   const [d1, d2] = polar(131, 850);

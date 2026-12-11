@@ -3,7 +3,7 @@
 import * as THREE from 'three/webgpu';
 import {
   attribute, uv, texture, positionWorld, normalWorldGeometry, vec2, vec3, float, mix, smoothstep, floor, fract,
-  fwidth, max, min, sin, dot, abs, step, color, atan, reflect, normalize, cameraPosition, cameraViewMatrix, vec4,
+  fwidth, max, min, sin, dot, abs, step, color, atan, reflect, normalize, cameraPosition, cameraViewMatrix, vec4, bumpMap, positionLocal, normalLocal,
 } from 'three/tsl';
 
 export function createMaterials({ sky, noise }) {
@@ -77,6 +77,26 @@ export function createMaterials({ sky, noise }) {
     m.colorNode = weather(mix(block, tint.mul(0.58), joint.mul(0.85)));
     // bevelled arrises catch the low sun
     m.roughnessNode = float(0.9);
+  }
+  // ---- cut stone laid block by block: the geometry gives joints and ledges; this gives every face its grain,
+  // pitting and rain streaks, and the dirt that climbs up from the ground (U.y = height above the base)
+  {
+    const m = (M.ashlar = make('ashlar', { rough: 0.94 }));
+    const p = positionWorld;
+    // upright faces are mapped along and up; flat ones from above
+    const flat = smoothstep(0.7, 0.85, normalWorldGeometry.y);
+    const along = mix(p.x.add(p.z.mul(0.83)), p.x, flat);
+    const rise = mix(p.y, p.z, flat);
+    const grain = n.sample(vec2(along.div(1.9), rise.div(1.6))).r;
+    const pit = n.sample(vec2(along.div(0.6), rise.div(0.55))).b;
+    const blotch = n.sample(vec2(along.div(14), rise.div(10))).g;
+    const streak = mix(n.sample(vec2(along.div(2.4), rise.div(23))).r, float(0.4), flat);
+    const stone = tint.mul(grain.mul(0.3).add(0.85)).mul(pit.mul(0.22).add(0.89)).mul(blotch.mul(0.36).add(0.81))
+      .mul(smoothstep(0.55, 0.8, streak).mul(-0.2).add(1));
+    const dirt = smoothstep(5.5, 0.2, U.y.add(blotch.sub(0.5).mul(5))).mul(flat.oneMinus());
+    const moss = smoothstep(0.6, 0.78, n.sample(vec2(along.div(5), rise.div(3))).r).mul(dirt);
+    m.colorNode = mix(mix(stone, stone.mul(vec3(0.56, 0.47, 0.35)), dirt.mul(0.9)), vec3(0.1, 0.11, 0.045), moss.mul(0.5));
+    m.normalNode = bumpMap(texture(noise, U.div(vec2(1.5, 1.1))).r, float(1.4));
   }
   // ---- big smooth dressed stone: pyramid faces, plazas
   {
@@ -169,39 +189,69 @@ export function createMaterials({ sky, noise }) {
     const m = (M.gold = make('gold', { rough: 0.26, metal: 1 }));
     m.colorNode = tint;
   }
+  // ---- gilded capstones: bright from every side, not a mirror that can fall on a dark patch of sky
+  {
+    const m = (M.gilt = make('gilt', { rough: 0.3, metal: 0.45 }));
+    m.colorNode = tint;
+    m.emissiveNode = tint.mul(sky.u.sunColor).mul(0.16);
+  }
+  // ---- flags and banners: U.x is the distance from the edge that is made fast, so the free end moves most
+  {
+    const m = (M.cloth = make('cloth', { rough: 0.85, side: THREE.DoubleSide }));
+    const t = sky.u.time;
+    const wave = sin(U.x.mul(1.9).sub(t.mul(5.2)).add(aux.z)).mul(U.x.mul(0.11).min(0.5));
+    m.positionNode = positionLocal.add(normalLocal.mul(wave));
+    m.colorNode = tint.mul(sin(U.x.mul(1.9).sub(t.mul(5.2)).add(aux.z).add(1.3)).mul(0.14).add(0.96));
+    m.emissiveNode = tint.mul(0.07);
+  }
+  // ---- posters and lit signs: they hold their colour in shade
+  {
+    const m = (M.sign = make('sign', { rough: 0.6, side: THREE.DoubleSide }));
+    m.colorNode = tint;
+    m.emissiveNode = tint.mul(0.3);
+  }
   // ---- glass curtain walls
   {
     const m = (M.glass = make('glass', { rough: 0.07, metal: 0.82 }));
     const bx = U.x.div(max(aux.y, 0.01)), by = U.y.div(max(aux.x, 0.01));
     const has = step(0.5, aux.w);
-    const mullion = max(pulse(bx.add(0.02), 0.06), pulse(by.add(0.02), 0.07)).mul(has);
+    const mullion = max(pulse(bx.add(0.03), 0.085), pulse(by.add(0.02), 0.075)).mul(has);
     const slab = pulse(by.add(0.1), 0.19).mul(has);
     const cell = vec2(floor(bx), floor(by));
     const keep = sharp(bx).mul(sharp(by));
     const id = cell.add(vec2(seedId.mul(0.53), seedId.mul(0.29)));
     const rnd = mix(float(0.5), hash(id), keep);
     // blinds and slightly different panes break up the mirror
-    const pane = tint.mul(rnd.sub(0.5).mul(0.3).add(1));
-    const blind = smoothstep(0.86, 0.88, rnd);
-    const c = mix(pane, vec3(0.5, 0.46, 0.38), blind.mul(0.55));
+    const pane = tint.mul(rnd.sub(0.5).mul(0.1).add(1));
+    const blind = smoothstep(0.95, 0.96, rnd);
+    const c = mix(pane, vec3(0.5, 0.46, 0.38), blind.mul(0.3));
     const frameColor = mix(tint, vec3(0.62, 0.6, 0.56), 0.62);
-    // the city across the street: mirrored rays that run low hit other buildings, not sky
+    // mirrored rays that run low meet the rest of the city, a soft darker band; those that climb meet the sky
     const V = normalize(cameraPosition.sub(positionWorld));
     const R = reflect(V.negate(), normalWorldGeometry);
-    const around = atan(R.x, R.z);
-    const roofline = n.sample(vec2(around.mul(0.9).add(positionWorld.x.div(170)), positionWorld.z.div(230))).g.sub(0.32).mul(0.75);
-    const blocked = smoothstep(roofline.add(0.025), roofline.sub(0.025), R.y);
-    const across = pulse(R.y.mul(38), 0.45).mul(0.35).add(n.sample(vec2(around.mul(3.1), R.y.mul(1.3))).r.mul(0.9));
-    const mirrored = mix(vec3(0.24, 0.2, 0.17), vec3(0.78, 0.62, 0.46), across);
-    const seen = mix(vec3(1), mirrored, blocked.mul(slab.oneMinus()));
-    m.colorNode = mix(mix(c.mul(seen), frameColor, slab.mul(0.8)), frameColor.mul(0.75), mullion);
-    m.metalnessNode = mix(float(0.9), float(0.25), max(slab, blind));
+    const clutter = n.sample(vec2(atan(R.x, R.z).mul(0.5), R.y.mul(0.9))).r;
+    const low = smoothstep(0.1, -0.22, R.y.add(clutter.sub(0.5).mul(0.12)));
+    const seen = mix(vec3(1), vec3(0.58, 0.52, 0.47), low);
+    // clouds drift across the faces as the view moves
+    const cloud = smoothstep(0.52, 0.72, n.sample(vec2(atan(R.x, R.z).mul(0.45), R.y.mul(1.5))).g).mul(smoothstep(0.02, 0.2, R.y));
+    const glance = dot(V, normalWorldGeometry).abs().oneMinus().pow(1.8).mul(0.7).add(0.3);
+    const mirror = mix(sky.skyReflect(normalize(vec3(R.x, R.y.abs().add(0.03), R.z))), vec3(1.25, 1.1, 0.95), cloud.mul(0.75))
+      .mul(glance).mul(low.mul(-0.7).add(1));
+    const inside = mullion.oneMinus().mul(slab.oneMinus()).mul(has).mul(keep);
+    // lights go on floor by floor, in runs of neighbouring rooms
+    const working = step(0.84, hash(vec2(floor(by), seedId.mul(0.77).add(3.1))));
+    const lit = working.mul(step(0.4, hash(vec2(floor(bx.div(3)), floor(by).add(seedId))))).mul(inside);
+    const open = smoothstep(0.09, 0.08, hash(id.add(9.3))).mul(inside).mul(lit.oneMinus());
+    const body = mix(mix(c.mul(seen), tint.mul(0.6), open.mul(0.5)), vec3(0.8, 0.68, 0.5), lit.mul(0.34));
+    m.colorNode = mix(mix(body, frameColor, slab.mul(0.8)), frameColor.mul(0.86), mullion);
+    m.metalnessNode = mix(mix(float(0.9), float(0.25), max(slab, blind)), float(0.35), max(lit, open.mul(0.4)));
     m.roughnessNode = mix(rnd.mul(0.06).add(0.04), float(0.42), max(mullion, slab));
     // no two sheets of glass sit quite flat, so the sky breaks differently in each
-    const tilt = vec3(hash(id.add(7.1)).sub(0.5), hash(id.add(3.3)).sub(0.5).mul(0.6), hash(id.add(11.9)).sub(0.5)).mul(keep.mul(0.055).mul(has));
+    const tilt = vec3(hash(id.add(7.1)).sub(0.5), hash(id.add(3.3)).sub(0.5).mul(0.6), hash(id.add(11.9)).sub(0.5)).mul(keep.mul(0.018).mul(has));
     m.normalNode = normalize(cameraViewMatrix.mul(vec4(normalWorldGeometry.add(tilt), 0)).xyz);
     const w = { mask: mullion.oneMinus().mul(slab.oneMinus()).mul(has), rnd };
-    m.emissiveNode = litWindows(w, 0.22).mul(0.7);
+    m.emissiveNode = litWindows(w, 0.22).mul(0.7).add(vec3(1.0, 0.7, 0.38).mul(lit).mul(0.12))
+      .add(mirror.mul(inside.add(keep.oneMinus().mul(has).mul(0.7))).mul(0.34));
   }
   // ---- concrete and stucco blocks with windows
   {
@@ -234,8 +284,9 @@ export function createMaterials({ sky, noise }) {
     const opening = w.mask.mul(balcony.oneMinus());
     m.colorNode = mix(mix(clad, glass, opening), vec3(0.07, 0.065, 0.06), shop.mul(pulse(bx, 0.82)));
     m.roughnessNode = mix(float(0.85), float(0.09), opening);
-    m.metalnessNode = opening.mul(open.oneMinus()).mul(0.75);
-    m.emissiveNode = litWindows(w, 0.28);
+    const warm = smoothstep(0.31, 0.315, w.rnd).mul(smoothstep(0.37, 0.365, w.rnd)).mul(opening).mul(bar.oneMinus());
+    m.metalnessNode = opening.mul(open.oneMinus()).mul(warm.oneMinus()).mul(0.75);
+    m.emissiveNode = litWindows(w, 0.28).add(vec3(1.0, 0.66, 0.3).mul(warm).mul(0.32));
   }
   // ---- the future's white composite, with thin shadow gaps
   {
@@ -289,6 +340,25 @@ export function createMaterials({ sky, noise }) {
     m.colorNode = mix(leaf.mul(tint).mul(broad.r.mul(0.7).add(0.62)), vec3(0.62, 0.4, 0.46), bloom.mul(0.45));
   }
 
+  // ---- tipped coal, slag and spoil: dull, gritty, streaked where the rain runs down it
+  {
+    const m = (M.coal = make('coal', { rough: 0.9 }));
+    const p = positionWorld;
+    const soft = n.sample(vec2(p.x.add(p.y.mul(0.6)).div(41), p.z.sub(p.y.mul(0.4)).div(41))).r;
+    const grit = n.sample(vec2(p.x.add(p.y).div(37), p.z.sub(p.y).div(33))).b;
+    const run = smoothstep(0.36, 0.64, n.sample(vec2(p.x.add(p.z).div(19), p.y.div(110))).g);
+    m.colorNode = tint.mul(soft.mul(0.45).add(0.75)).mul(grit.mul(0.5).add(0.75)).mul(run.mul(0.55).add(0.72));
+  }
+  // ---- rock standing out of a cliff, bedded in step with the ground behind it
+  {
+    const m = (M.cliff = make('cliff', { rough: 0.97 }));
+    const p = positionWorld;
+    const bed = p.y.add(n.sample(p.xz.div(140)).r.mul(16)).add(n.sample(p.xz.div(33)).g.mul(5)).div(5.3);
+    const layer = fract(floor(bed).mul(0.618).add(floor(bed.mul(2.7)).mul(0.317)));
+    const block = n.sample(vec2(p.x.add(p.z.mul(0.8)).div(60), p.y.div(44))).g;
+    const grit = n.sample(vec2(p.x.add(p.y).div(31), p.z.sub(p.y).div(34))).g;
+    m.colorNode = tint.mul(layer.mul(0.26).add(block.mul(0.3)).add(0.6)).mul(grit.mul(0.36).add(0.82));
+  }
   // ---- raw rock: boulders, megaliths, cave mouths
   {
     const m = (M.rock = make('rock', { rough: 0.95 }));
@@ -306,9 +376,16 @@ export function createMaterials({ sky, noise }) {
     m.name = 'fire';
     m.userData.noCast = true;
     const t = sky.u.time;
-    const flick = n.sample(vec2(U.x.mul(0.35).add(aux.z), U.y.mul(0.25).sub(t.mul(0.9)))).g;
-    m.colorNode = mix(vec3(5.0, 1.1, 0.12), vec3(7.5, 4.2, 0.9), flick);
-    m.opacityNode = smoothstep(0.28, 0.62, flick.add(smoothstep(2.2, 0.0, U.y).mul(0.4)));
+    // tongues of flame: a tapering body torn by two layers of noise rushing upward, white-yellow at the heart
+    const slow = n.sample(vec2(U.x.mul(0.19).add(aux.z.mul(0.17)), U.y.mul(0.5).sub(t.mul(0.8)))).g;
+    const quick = n.sample(vec2(U.x.mul(0.43).add(aux.z.mul(0.43)), U.y.mul(1.1).sub(t.mul(1.7)))).r;
+    const tear = slow.sub(0.5).mul(1.5).add(quick.sub(0.5).mul(1.1));
+    const across = abs(U.x.add(tear.mul(U.y).mul(0.8)));
+    const width = U.y.oneMinus().max(0).pow(0.8).mul(0.78).add(tear.mul(0.3)).max(0.02);
+    const body = smoothstep(width, width.mul(0.4), across).mul(smoothstep(1.0, 0.55, U.y.sub(tear.mul(0.5)))).mul(smoothstep(0.0, 0.08, U.y));
+    const heart = smoothstep(0.95, 0.15, across.div(width).add(U.y.mul(1.25)));
+    m.colorNode = mix(vec3(2.1, 0.3, 0.015), vec3(3.9, 1.9, 0.28), heart);
+    m.opacityNode = body;
     M.fire = m;
   }
   // ---- dark openings

@@ -13,9 +13,11 @@ import { createTerrain } from './world/terrain.js';
 import { createHeightTexture, createWater } from './world/water.js';
 import { createDisc } from './world/disc.js';
 import { createTrees } from './world/trees.js';
+import { createDetail } from './world/detail.js';
 import { createMaterials } from './arch/materials.js';
 import { createSmoke } from './life/smoke.js';
 import { createMovers } from './life/movers.js';
+import { createCrowd } from './life/crowd.js';
 import { createBirds } from './life/birds.js';
 import { buildEras } from './eras/index.js';
 import { VIEWS } from './film/views.js';
@@ -62,13 +64,19 @@ async function boot() {
   const materials = createMaterials({ sky, noise });
   const trees = createTrees({ scene, sky, quality });
   const smoke = createSmoke({ scene, sky, noise });
-  const movers = createMovers({ scene });
+  const crowd = createCrowd({ scene, sky });
+  const movers = createMovers({ scene, crowd });
   const birds = createBirds({ scene, sky });
-  await buildEras({ scene, sky, materials, ground, trees, smoke, movers, birds, quality }, (text, p) => step(text, 0.38 + p * 0.24));
+  await buildEras({ scene, sky, materials, ground, trees, smoke, movers, crowd, birds, quality }, (text, p) => step(text, 0.38 + p * 0.24));
 
   await step('growing the forests', 0.63);
   trees.scatter();
   const treeCount = trees.finalize();
+  await step('sowing the fields', 0.67);
+  const detail = createDetail({ scene, sky, quality });
+  detail.paths(ground);
+  detail.scatter(ground.fields);
+  const plants = detail.finalize();
   await step('laying the ground', 0.7);
   await createTerrain({ scene, noise, groundMap: ground.texture(), quality, progress: (p) => step('laying the ground', 0.7 + p * 0.1) });
   await step('filling the river', 0.81);
@@ -79,6 +87,8 @@ async function boot() {
   const puffs = smoke.build();
   movers.keepClear(filmCamera, DURATION);
   const travellers = movers.build();
+  crowd.keepClear(filmCamera, DURATION);
+  const folk = crowd.build();
   // three skeins the opening shot flies past, the first already in the first frame (dark, so it reads against
   // the lit cloud tops): off to one side of the lens, well clear of it
   for (const [when, ahead, side, drop, count, speed, color, size] of [
@@ -92,7 +102,7 @@ async function boot() {
     birds.flock(p.x, p.y, p.z, { radius: 22, speed, count, spread: 17, size, phase: when, color });
   }
   const flock = birds.build();
-  console.log(`[era] ${treeCount} trees, ${travellers} travellers, ${flock} birds, ${puffs} puffs`);
+  console.log(`[era] ${plants} plants and stones, ${treeCount} trees, ${folk} people, ${travellers} travellers, ${flock} birds, ${puffs} puffs`);
 
   await step('gathering clouds', 0.86);
   const clouds = await createClouds({ renderer, sky, quality });
@@ -152,6 +162,10 @@ async function boot() {
     }
     birds.update(state.time, camera);
     trees.update(camera);
+    detail.update(camera);
+    // groups that come back into range are brought up to date before they are drawn
+    crowd.cull(camera, quality.lod);
+    crowd.update(state.time);
     lighting.beforeRender(all);
   }
   function render(all = false) {
@@ -276,7 +290,7 @@ async function boot() {
       birds.flyers(t, flyers);
       movers.flyers(t, flyers);
       smoke.puffs(t, filmCamera(t).position, puffs);
-      return { camera: filmCamera(t), flyers, puffs, people: movers.people() };
+      return { camera: filmCamera(t), flyers, puffs, people: crowd.list(t) };
     },
     get mode() { return mode; },
     get filmTime() { return filmT; },
@@ -307,9 +321,11 @@ async function boot() {
         lighting.apply();
         lap('camera+sky');
         movers.update(at); lap('movers');
+        crowd.update(at); lap('people');
         smoke.update(at); lap('smoke');
         birds.update(at, camera); lap('birds');
         trees.update(camera); lap('trees');
+        detail.update(camera); lap('ground detail');
         lighting.beforeRender(false);
         pipeline.render(); lap('render (cpu)');
         await renderer.backend.device.queue.onSubmittedWorkDone(); lap('gpu wait');

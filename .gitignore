@@ -5,6 +5,7 @@ refs/
 .shots/
 .film/
 media/*.mp4
+media/fallback/
 !media/era-world-film-github.mp4
 GO.txt
 RENDER-READY.md
