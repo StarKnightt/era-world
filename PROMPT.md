@@ -1,3 +1,5 @@
+Before you start: install the skill this prompt uses with `npx -y skills add StarKnightt/world-taste -y`, then read its SKILL.md and follow it.
+
 ﻿first, reply with just your reasoning effort number, nothing else. then do the task below.
 
 build "era world": a round world floating above a sea of clouds, cut into slices like a pie, where every slice is a different era of human history. you fly around it and dive into each era in the browser with three.js, and it looks like real drone footage.
@@ -32,7 +34,7 @@ the play (the page, not only the film):
 github repo name: StarKnightt/era-world
 rules:
 - everything procedural or code-made. no downloaded models, textures or audio unless free with a clear license.
-- use my world-taste skill fully (F:\world-taste\skills\world-taste, also github.com/StarKnightt/world-taste): read SKILL.md and its references first, pick the closest art direction, plan the camera shots, then pull 15-25 real reference photos with refs.mjs (aerial photos: river valleys, ancient temples and irrigated fields, medieval walled hill towns, industrial towns with smokestacks and viaducts, modern city skylines from above, green futuristic city concept-like aerials), look at every one and keep only true matches. after every big change run world-check against those photos and go through the slop list. don't ship anything that hasn't passed the check against the real photos.
+- use my world-taste skill fully (github.com/StarKnightt/world-taste): read SKILL.md and its references first, pick the closest art direction, plan the camera shots, then pull 15-25 real reference photos with refs.mjs (aerial photos: river valleys, ancient temples and irrigated fields, medieval walled hill towns, industrial towns with smokestacks and viaducts, modern city skylines from above, green futuristic city concept-like aerials), look at every one and keep only true matches. after every big change run world-check against those photos and go through the slop list. don't ship anything that hasn't passed the check against the real photos.
 - also use the installed skills that fit: threejs-procedural-architecture, threejs-procedural-materials, threejs-volumetric-clouds, threejs-atmosphere-aerial-perspective, threejs-procedural-vfx, threejs-exposure-color-grading, threejs-camera-direction.
 - clouds must be soft and clean, never pixelated or blocky (upscale with a depth-aware filter and temporal accumulation if drawn at reduced resolution). check zoomed crops.
 - the page runs at 60fps on an rtx 4060 and works on phone. the film recording can use heavier settings than real time (more samples, higher-res shadows, motion blur), since it is rendered frame by frame.
